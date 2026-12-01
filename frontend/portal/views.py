@@ -9,11 +9,10 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import api
-from .constants import BUILDINGS, CATEGORIES, PRIORITIES, ROLES, STATUSES
+from .constants import (BUILDINGS, CATEGORIES, MAINT_KINDS, MANAGER_ROLES, MATERIAL_UNITS, MAX_MATERIALS, NATURES,
+                        PRIORITIES, ROLES, STAFF_ROLES, STATUSES, WORK_TYPES)
 from .i18n import COOKIE, LANGS, tr
 from .templatetags.portal_tags import duration
-
-STAFF_ROLES = ("staff", "admin")
 MAX_PHOTOS = 3
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 PHOTO_TYPES = ("image/jpeg", "image/png")
@@ -68,6 +67,25 @@ login_required = _requires()
 verified_required = _requires(need_verified=True)
 staff_required = _requires(STAFF_ROLES, login_view_staff=True)
 admin_required = _requires(("admin",), login_view_staff=True)
+
+
+def _is_manager(request):
+    return (request.session.get("user") or {}).get("role") in MANAGER_ROLES
+
+
+def _staff_list(request):
+    """Atama menüsü için ekip (uzmanlık ve açık iş sayısıyla). Hata olursa boş liste."""
+    try:
+        return api.call(request, "GET", "/api/staff")
+    except api.ApiError:
+        return []
+
+
+def _assign_options(staff, category, current_id):
+    """Atama seçenekleri: önce o arıza türünde uzman olanlar, sonra en az işi olanlar."""
+    opts = [dict(s, expert=category in (s.get("skills") or []), current=s["id"] == current_id) for s in staff]
+    opts.sort(key=lambda s: (not s["expert"], s.get("open", 0), s["name"].lower()))
+    return opts
 
 
 def _unavailable(request, e):
@@ -271,13 +289,17 @@ def _report_failures(request, reasons):
 
 @verified_required
 def report(request):
-    form = {"category": "", "building": "", "room": "", "title": "", "description": "", "priority": "orta"}
+    form = {"category": "", "nature": "ariza", "building": "", "room": "", "title": "", "description": "",
+            "priority": "orta", "requester_unit": request.session.get("unit", "")}
     error = None
     if request.method == "POST":
         form = {k: request.POST.get(k, "").strip() for k in form}
         files, skipped = _photo_files(request)
         try:
+            if not form["requester_unit"]:
+                raise api.ApiError(400, _(request, "Birimini veya unvanını yaz (örn. Bilgisayar Müh. öğrencisi)."))
             t = api.call(request, "POST", "/api/tickets", json=form)
+            request.session["unit"] = form["requester_unit"]  # bir dahaki bildirimde hazır gelsin
             messages.success(request, _(request, "Bildirimin teknik ekibe iletildi. Takip numaran: {code}", code=t["code"]))
             _report_failures(request, skipped + _upload_photos(request, t["id"], files))
             return redirect("ticket", ticket_id=t["id"])
@@ -285,6 +307,7 @@ def report(request):
             error = e.message
     return render(request, "portal/report.html", {
         "form": form, "error": error, "categories": CATEGORIES, "priorities": PRIORITIES, "buildings": BUILDINGS,
+        "natures": NATURES,
     })
 
 
@@ -310,7 +333,10 @@ def ticket(request, ticket_id):
     me = request.session["user"]
     can_add_photo = (len(t.get("photos") or []) < MAX_PHOTOS and me.get("verified", True)
                      and (me["role"] in STAFF_ROLES or t.get("reporter_id") == me["id"]))
-    return render(request, "portal/ticket.html", {"t": t, "statuses": STATUSES, "can_add_photo": can_add_photo})
+    ctx = {"t": t, "statuses": STATUSES, "can_add_photo": can_add_photo}
+    if _is_manager(request):
+        ctx["assign_opts"] = _assign_options(_staff_list(request), t["category"], t.get("assignee_id"))
+    return render(request, "portal/ticket.html", ctx)
 
 
 @verified_required
@@ -347,14 +373,112 @@ def ticket_update(request, ticket_id):
     }
     try:
         t = api.call(request, "PATCH", f"/api/tickets/{ticket_id}", json=body)
-        if body["status"]:
+        if body["assign"] not in ("", "me", "none") and t.get("assignee_name"):
+            messages.success(request, _(request, "{code} işi {name} adlı personele atandı.", code=t["code"], name=t["assignee_name"]))
+        elif body["status"]:
             messages.success(request, _(request, "{code} güncellendi: {status}.", code=t["code"],
                                         status=_(request, STATUSES.get(t["status"], t["status"]))))
         else:
             messages.success(request, _(request, "{code} güncellendi.", code=t["code"]))
     except api.ApiError as e:
+        if e.code == "report_required":
+            messages.info(request, _(request, "İşi kapatmak için önce iş yapım tutanağını doldur."))
+            return redirect("work_report", ticket_id=ticket_id)
         messages.error(request, e.message)
     return redirect(_safe_next(request, reverse("ticket", args=[ticket_id])))
+
+
+def _report_form(post):
+    """Tutanak formunu API gövdesine çevirir; malzeme satırları name_i / qty_i / unit_i alanlarından gelir."""
+    mats = []
+    for i in range(MAX_MATERIALS):
+        name = post.get(f"m_name_{i}", "").strip()
+        q = post.get(f"m_qty_{i}", "").strip().replace(",", ".")
+        unit = post.get(f"m_unit_{i}", "").strip()
+        if not (name or q or unit):
+            continue
+        try:
+            qv = float(q)
+        except ValueError:
+            qv = -1  # API "malzeme satırı" hatası verir
+        mats.append({"name": name, "qty": qv, "unit": unit, "qty_raw": q})
+    return {
+        "done_at": post.get("done_at", ""),
+        "after_hours": post.get("after_hours") == "1",
+        "work_type": post.get("work_type", ""),
+        "maint_kind": post.get("maint_kind", "") if post.get("work_type") == "bakim" else "",
+        "chronic": post.get("chronic") == "1",
+        "chronic_note": post.get("chronic_note", "").strip(),
+        "work_done": post.get("work_done", "").strip(),
+        "materials": mats,
+        "note": post.get("note", "").strip(),
+    }
+
+
+@staff_required
+def work_report(request, ticket_id):
+    """İş Yapım Tutanağı: işi yapan personel doldurur, kaydedilince arıza çözüldü olarak kapanır."""
+    try:
+        t = api.call(request, "GET", f"/api/tickets/{ticket_id}")
+    except api.ApiError as e:
+        if e.status == 404:
+            return render(request, "portal/not_found.html", status=404)
+        messages.error(request, e.message)
+        return redirect("panel")
+    from django.utils import timezone
+    rep = t.get("report") or {}
+    error = None
+    if request.method == "POST":
+        body = _report_form(request.POST)
+        try:
+            payload = dict(body, materials=[{k: m[k] for k in ("name", "qty", "unit")} for m in body["materials"]])
+            api.call(request, "PUT", f"/api/tickets/{ticket_id}/report", json=payload)
+            messages.success(request, _(request, "İş yapım tutanağı kaydedildi, {code} kapatıldı.", code=t["code"]))
+            return redirect("ticket", ticket_id=ticket_id)
+        except api.ApiError as e:
+            error = e.message
+        form = body
+    else:
+        done = rep.get("done_at") or timezone.now()
+        form = {
+            "done_at": timezone.localtime(done).strftime("%Y-%m-%dT%H:%M"),
+            "after_hours": rep.get("after_hours", False),
+            "work_type": rep.get("work_type") or ("montaj" if t.get("nature") == "montaj" else "ariza"),
+            "maint_kind": rep.get("maint_kind", ""),
+            "chronic": rep.get("chronic", bool(t.get("similar"))),
+            "chronic_note": rep.get("chronic_note", ""),
+            "work_done": rep.get("work_done", ""),
+            "materials": rep.get("materials") or [],
+            "note": "",
+        }
+        if not rep and t.get("similar"):
+            codes = ", ".join(x["code"] for x in t["similar"][:3])
+            form["chronic_note"] = _(request, "Aynı yerde son 90 günde {n} benzer arıza: {codes}", n=len(t["similar"]), codes=codes)
+    if isinstance(form.get("done_at"), str) and "T" not in form["done_at"]:
+        form["done_at"] = ""
+    rows = list(form["materials"]) + [{}] * max(3, 5 - len(form["materials"]))
+    return render(request, "portal/work_report.html", {
+        "t": t, "form": form, "error": error, "rows": rows[:MAX_MATERIALS], "work_types": WORK_TYPES,
+        "maint_kinds": MAINT_KINDS, "units": MATERIAL_UNITS, "editing": bool(rep), "max_materials": MAX_MATERIALS,
+    })
+
+
+@login_required
+def ticket_pdf(request, ticket_id):
+    """Resmî İş Talep Formu (AGÜ.502.08.FRM.02) PDF olarak."""
+    from .pdf import render_form
+    try:
+        t = api.call(request, "GET", f"/api/tickets/{ticket_id}", params={"form": "1"})
+    except api.ApiError as e:
+        if e.status == 404:
+            return render(request, "portal/not_found.html", status=404)
+        return _unavailable(request, e)
+    data = render_form(t)
+    resp = HttpResponse(data, content_type="application/pdf")
+    disp = "attachment" if request.GET.get("download") else "inline"
+    resp["Content-Disposition"] = f'{disp}; filename="Is-Talep-Formu-{t["code"]}.pdf"'
+    resp["Cache-Control"] = "private, no-store"
+    return resp
 
 
 # ---- teknik ekip ----
@@ -382,6 +506,10 @@ def _panel_data(request):
         q = request.GET.copy()
         q["n"] = shown + PANEL_PAGE
         more_url = reverse("panel") + "?" + q.urlencode()
+    if _is_manager(request):
+        staff = _staff_list(request)
+        for t in tickets:
+            t["assign_opts"] = _assign_options(staff, t["category"], t.get("assignee_id"))
     return {"filters": f, "tickets": tickets, "stats": stats, "categories": CATEGORIES, "statuses": STATUSES,
             "more_url": more_url}
 
@@ -438,11 +566,14 @@ def reports(request):
         d["h_created"] = round(100 * d["created"] / peak)
         d["h_resolved"] = round(100 * d["resolved"] / peak)
         d["label"] = d["date"][8:10].lstrip("0") if (i % step == 0 or i == len(daily) - 1) else ""
+    for s_ in r.get("staff") or []:
+        s_["avg"] = duration(s_.get("avg_hours") or 0, request.LANG)
     max_cat = max([c["count"] for c in r.get("by_category") or []] + [1])
+    max_work = max([c["count"] for c in r.get("by_work_type") or []] + [1])
     max_bld = max([c["count"] for c in r.get("by_building") or []] + [1])
     totals = r.get("totals") or {}
     return render(request, "portal/reports.html", {
-        "r": r, "days": days, "daily": daily, "peak": peak, "max_cat": max_cat, "max_bld": max_bld,
+        "r": r, "days": days, "daily": daily, "peak": peak, "max_cat": max_cat, "max_bld": max_bld, "max_work": max_work,
         "open_count": (totals.get("yeni") or 0) + (totals.get("islemde") or 0),
         "avg": duration(r.get("avg_resolve_hours") or 0, request.LANG) or None,
     })
@@ -457,16 +588,26 @@ def users(request):
         items = api.call(request, "GET", "/api/users")
     except api.ApiError as e:
         messages.error(request, e.message)
-    items.sort(key=lambda u: ({"admin": 0, "staff": 1}.get(u["role"], 2), u["name"].lower()))
-    return render(request, "portal/users.html", {"users": items, "roles": ROLES})
+    order = {"admin": 0, "supervisor": 1, "staff": 2}
+    items.sort(key=lambda u: (order.get(u["role"], 3), u["name"].lower()))
+    q = request.GET.get("q", "").strip().lower()
+    team = [u for u in items if u["role"] in STAFF_ROLES]
+    others = [u for u in items if u["role"] not in STAFF_ROLES and (not q or q in u["name"].lower() or q in u["email"].lower())]
+    return render(request, "portal/users.html", {
+        "team": team, "others": others[:200], "others_total": len(others), "q": q, "roles": ROLES, "categories": CATEGORIES,
+    })
 
 
 @admin_required
 @require_POST
 def set_role(request, user_id):
+    body = {"role": request.POST.get("role", "")}
+    if "profile" in request.POST:  # ekip kartından: unvan ve uzmanlık da kaydedilir
+        body["title"] = request.POST.get("title", "").strip()
+        body["skills"] = [c for c in request.POST.getlist("skills") if c in CATEGORIES]
     try:
-        u = api.call(request, "PATCH", f"/api/users/{user_id}", json={"role": request.POST.get("role", "")})
-        messages.success(request, _(request, "{name} artık {role}.", name=u["name"], role=_(request, ROLES.get(u["role"], u["role"]))))
+        u = api.call(request, "PATCH", f"/api/users/{user_id}", json=body)
+        messages.success(request, _(request, "{name} kaydedildi: {role}.", name=u["name"], role=_(request, ROLES.get(u["role"], u["role"]))))
     except api.ApiError as e:
         messages.error(request, e.message)
-    return redirect("users")
+    return redirect(_safe_next(request, reverse("users")))

@@ -161,6 +161,21 @@ func (e *env) ticket(t *testing.T, tok string, fields map[string]string) Ticket 
 
 func itoa(i int) string { return fmt.Sprint(i) }
 
+// report iş yapım tutanağını doldurur (arızayı kapatır).
+func (e *env) report(t *testing.T, tok string, id int, fields map[string]any) Ticket {
+	t.Helper()
+	body := map[string]any{"done_at": time.Now().In(campusTZ).Format("2006-01-02T15:04"), "work_type": "ariza",
+		"work_done": "Sigorta değiştirildi", "materials": []map[string]any{{"name": "Sigorta 16A", "qty": 2, "unit": "adet"}}}
+	for k, v := range fields {
+		body[k] = v
+	}
+	var tk Ticket
+	if c := e.call(t, "PUT", "/api/tickets/"+itoa(id)+"/report", tok, body, &tk); c != 200 {
+		t.Fatalf("tutanak: %d", c)
+	}
+	return tk
+}
+
 // ---- testler ----
 
 func TestEmailDomainAndLogin(t *testing.T) {
@@ -302,8 +317,11 @@ func TestAssignAndReport(t *testing.T) {
 		if len(mine) != 1 || mine[0].ID != a.ID || len(free) != 2 {
 			t.Fatalf("atama filtreleri: %d %d", len(mine), len(free))
 		}
-		e.call(t, "PATCH", "/api/tickets/"+itoa(a.ID), adm.Token, map[string]string{"status": "cozuldu"}, &up)
-		if up.ResolvedAt == nil {
+		if c := e.call(t, "PATCH", "/api/tickets/"+itoa(a.ID), adm.Token, map[string]string{"status": "cozuldu"}, nil); c != 409 {
+			t.Fatalf("tutanaksız kapatıldı: %d", c)
+		}
+		up = e.report(t, adm.Token, a.ID, nil)
+		if up.ResolvedAt == nil || up.Status != StatusDone {
 			t.Fatal("çözüm zamanı yazılmadı")
 		}
 		e.call(t, "PATCH", "/api/tickets/"+itoa(b.ID), adm.Token, map[string]string{"assign": "none"}, nil)
@@ -721,5 +739,229 @@ func TestFrontendProxy(t *testing.T) {
 	res, _ = http.Get(srv.URL + "/")
 	if res.StatusCode != 503 {
 		t.Fatalf("arayüz kapalıyken 503 beklenirdi: %d", res.StatusCode)
+	}
+}
+
+func TestWorkReport(t *testing.T) {
+	forEachStore(t, false, func(t *testing.T, e *env) {
+		stu := e.register(t, "ogr@agu.edu.tr")
+		adm := e.register(t, "admin@agu.edu.tr")
+		tk := e.ticket(t, stu.Token, map[string]string{"nature": "montaj", "requester_unit": "Bilgisayar Müh. öğrencisi"})
+		if tk.Nature != "montaj" || tk.RequesterUnit != "Bilgisayar Müh. öğrencisi" {
+			t.Fatalf("talep alanları: %+v", tk)
+		}
+		if old := e.ticket(t, stu.Token, nil); old.Nature != "ariza" {
+			t.Fatalf("varsayılan nitelik: %q", old.Nature)
+		}
+		if c := e.call(t, "POST", "/api/tickets", stu.Token, map[string]string{"category": "elektrik", "building": "Ambar",
+			"title": "x", "description": "y", "priority": "orta", "nature": "yok"}, nil); c != 400 {
+			t.Errorf("geçersiz nitelik kabul edildi: %d", c)
+		}
+		path := "/api/tickets/" + itoa(tk.ID) + "/report"
+		now := time.Now().In(campusTZ)
+		bad := []map[string]any{
+			{"done_at": "dün", "work_type": "ariza", "work_done": "x"},
+			{"done_at": now.Add(2 * time.Hour).Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x"},
+			{"done_at": now.AddDate(0, 0, -3).Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x"},
+			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "boyama", "work_done": "x"},
+			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "bakim", "work_done": "x"},
+			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "  "},
+			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x", "materials": []map[string]any{{"name": "Kablo", "qty": 0, "unit": "m"}}},
+		}
+		for i, b := range bad {
+			if c := e.call(t, "PUT", path, adm.Token, b, nil); c != 400 {
+				t.Errorf("hatalı tutanak %d kabul edildi: %d", i, c)
+			}
+		}
+		if c := e.call(t, "PUT", path, stu.Token, map[string]any{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x"}, nil); c != 403 {
+			t.Errorf("öğrenci tutanak yazdı: %d", c)
+		}
+		got := e.report(t, adm.Token, tk.ID, map[string]any{"work_type": "bakim", "maint_kind": "duzeltici", "after_hours": true,
+			"chronic": true, "chronic_note": "Üçüncü kez", "materials": []map[string]any{
+				{"name": "Kablo NYM 3x2,5", "qty": 12.5, "unit": "metre"}, {"name": "", "qty": 0, "unit": ""}, {"name": "Priz", "qty": 1, "unit": "adet"}},
+			"note": "Kontrol edildi"})
+		r := got.Report
+		if got.Status != StatusDone || r == nil || r.WorkType != "bakim" || r.MaintKind != "duzeltici" || !r.AfterHours || !r.Chronic ||
+			len(r.Materials) != 2 || r.Materials[0].Qty != 12.5 || r.ByID != adm.User.ID || got.AssigneeID != adm.User.ID {
+			t.Fatalf("tutanak: %+v / %+v", got, r)
+		}
+		var acts []string
+		for _, h := range got.History {
+			acts = append(acts, h.Action+":"+h.Status+":"+h.Note)
+		}
+		if strings.Join(acts, ",") != "created:yeni:,assigned::,report::,:cozuldu:Kontrol edildi" {
+			t.Errorf("geçmiş: %v", acts)
+		}
+		// Öğrenci tutanağı kendi sayfasında görür.
+		var mine Ticket
+		e.call(t, "GET", "/api/tickets/"+itoa(tk.ID), stu.Token, nil, &mine)
+		if mine.Report == nil || mine.Report.WorkDone != "Sigorta değiştirildi" {
+			t.Errorf("öğrenci tutanağı görmedi: %+v", mine.Report)
+		}
+		// Yeniden açılan iş tutanak tekrar yazılmadan kapanabilir; tutanak düzeltilebilir.
+		e.call(t, "PATCH", "/api/tickets/"+itoa(tk.ID), adm.Token, map[string]string{"status": "islemde"}, nil)
+		if c := e.call(t, "PATCH", "/api/tickets/"+itoa(tk.ID), adm.Token, map[string]string{"status": "cozuldu"}, nil); c != 200 {
+			t.Errorf("tutanaklı iş kapanmadı: %d", c)
+		}
+		got = e.report(t, adm.Token, tk.ID, map[string]any{"work_done": "Düzeltildi", "chronic": false, "chronic_note": "silinmeli"})
+		if got.Report.WorkDone != "Düzeltildi" || got.Report.ChronicNote != "" || got.Status != StatusDone {
+			t.Errorf("tutanak düzeltme: %+v", got.Report)
+		}
+		var rep Report
+		e.call(t, "GET", "/api/reports", adm.Token, nil, &rep)
+		if len(rep.Materials) != 1 || rep.Materials[0].Name != "Sigorta 16A" || rep.Materials[0].Qty != 2 || len(rep.ByWorkType) != 1 ||
+			rep.ByWorkType[0].Key != "ariza" || rep.Staff[0].Reports != 1 {
+			t.Errorf("rapor tutanak özeti: %+v %+v %+v", rep.Materials, rep.ByWorkType, rep.Staff)
+		}
+	})
+}
+
+func TestAssignToStaff(t *testing.T) {
+	forEachStore(t, false, func(t *testing.T, e *env) {
+		stu := e.register(t, "ogr@agu.edu.tr")
+		adm := e.register(t, "admin@agu.edu.tr")
+		amir := e.register(t, "amir@agu.edu.tr")
+		elek := e.register(t, "elektrik@agu.edu.tr")
+		tes := e.register(t, "tesisat@agu.edu.tr")
+		for id, body := range map[int]map[string]any{
+			amir.User.ID: {"role": "supervisor", "title": "Elektrik birim amiri"},
+			elek.User.ID: {"role": "staff", "title": "Elektrik teknisyeni", "skills": []string{"elektrik", "iklim", "elektrik"}},
+			tes.User.ID:  {"role": "staff", "skills": []string{"tesisat"}},
+		} {
+			var u User
+			if c := e.call(t, "PATCH", "/api/users/"+itoa(id), adm.Token, body, &u); c != 200 {
+				t.Fatalf("kullanıcı güncelleme: %d", c)
+			}
+			if id == elek.User.ID && (u.Title != "Elektrik teknisyeni" || len(u.Skills) != 2) {
+				t.Fatalf("profil: %+v", u)
+			}
+		}
+		if c := e.call(t, "PATCH", "/api/users/"+itoa(tes.User.ID), adm.Token, map[string]any{"skills": []string{"uzay"}}, nil); c != 400 {
+			t.Errorf("geçersiz uzmanlık kabul edildi: %d", c)
+		}
+		if c := e.call(t, "PATCH", "/api/users/"+itoa(tes.User.ID), amir.Token, map[string]any{"role": "admin"}, nil); c != 403 {
+			t.Errorf("amir rol değiştirdi: %d", c)
+		}
+		tk := e.ticket(t, stu.Token, nil)
+		path := "/api/tickets/" + itoa(tk.ID)
+
+		var staff []struct {
+			ID     int      `json:"id"`
+			Skills []string `json:"skills"`
+			Open   int      `json:"open"`
+		}
+		if c := e.call(t, "GET", "/api/staff", elek.Token, nil, &staff); c != 200 || len(staff) != 4 {
+			t.Fatalf("ekip listesi: %d %+v", c, staff)
+		}
+		if c := e.call(t, "GET", "/api/staff", stu.Token, nil, nil); c != 403 {
+			t.Errorf("öğrenci ekip listesini gördü: %d", c)
+		}
+		// Teknik personel başkasına iş veremez, amir verebilir; öğrenciye iş verilemez.
+		if c := e.call(t, "PATCH", path, tes.Token, map[string]string{"assign": itoa(elek.User.ID)}, nil); c != 403 {
+			t.Errorf("personel başkasına atadı: %d", c)
+		}
+		if c := e.call(t, "PATCH", path, amir.Token, map[string]string{"assign": itoa(stu.User.ID)}, nil); c != 400 {
+			t.Errorf("öğrenciye atandı: %d", c)
+		}
+		if c := e.call(t, "PATCH", path, amir.Token, map[string]string{"assign": "999"}, nil); c != 400 {
+			t.Errorf("olmayan kişiye atandı: %d", c)
+		}
+		ch, stop := subscribe(t, e)
+		defer stop()
+		var up Ticket
+		if c := e.call(t, "PATCH", path, amir.Token, map[string]string{"assign": itoa(elek.User.ID), "note": "Acil bak"}, &up); c != 200 ||
+			up.AssigneeID != elek.User.ID || up.AssigneeName != "Test Kişi" {
+			t.Fatalf("amir ataması: %d %+v", c, up)
+		}
+		h := up.History[1]
+		if h.Action != "assigned" || h.ByID != amir.User.ID || h.TargetID != elek.User.ID {
+			t.Errorf("atama geçmişi: %+v", h)
+		}
+		if ev := waitEvent(t, ch); ev.Type != "assigned" || ev.AssigneeID != elek.User.ID || ev.ByID != amir.User.ID {
+			t.Errorf("atama olayı: %+v", ev)
+		}
+		e.call(t, "GET", "/api/staff", elek.Token, nil, &staff)
+		for _, m := range staff {
+			if m.ID == elek.User.ID && m.Open != 1 {
+				t.Errorf("açık iş sayısı: %+v", m)
+			}
+		}
+		// Personel kendisi alabilir (devralma).
+		if c := e.call(t, "PATCH", path, tes.Token, map[string]string{"assign": itoa(tes.User.ID)}, &up); c != 200 || up.AssigneeID != tes.User.ID {
+			t.Errorf("devralma: %d %+v", c, up)
+		}
+		var mine []Ticket
+		e.call(t, "GET", "/api/tickets?assignee=me", tes.Token, nil, &mine)
+		if len(mine) != 1 {
+			t.Errorf("bana atananlar: %d", len(mine))
+		}
+	})
+}
+
+func TestNamesOnOfficialForm(t *testing.T) {
+	forEachStore(t, false, func(t *testing.T, e *env) {
+		var r authResp
+		e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Mevlüt Can Erdem", "email": "mevlut.erdem@agu.edu.tr", "password": "gizlisifre"}, &r)
+		adm := e.register(t, "admin@agu.edu.tr")
+		ekip := e.register(t, "ekip@agu.edu.tr")
+		e.call(t, "PATCH", "/api/users/"+itoa(ekip.User.ID), adm.Token, map[string]string{"role": "staff"}, nil)
+		tk := e.ticket(t, r.Token, nil)
+		get := func(tok, q string) Ticket {
+			var x Ticket
+			e.call(t, "GET", "/api/tickets/"+itoa(tk.ID)+q, tok, nil, &x)
+			return x
+		}
+		if n := get(ekip.Token, "?form=1").ReporterName; n != "M*** C*** E***" {
+			t.Errorf("personel resmî formda tam adı gördü: %q", n)
+		}
+		if n := get(adm.Token, "").ReporterName; n != "M*** C*** E***" {
+			t.Errorf("yönetici listede tam adı gördü: %q", n)
+		}
+		if n := get(adm.Token, "?form=1").ReporterName; n != "Mevlüt Can Erdem" {
+			t.Errorf("yönetici resmî formda adı göremedi: %q", n)
+		}
+		if n := get(r.Token, "").ReporterName; n != "Mevlüt Can Erdem" {
+			t.Errorf("bildiren kendi adını göremedi: %q", n)
+		}
+	})
+}
+
+func TestSimilarTickets(t *testing.T) {
+	forEachStore(t, false, func(t *testing.T, e *env) {
+		stu := e.register(t, "ogr@agu.edu.tr")
+		adm := e.register(t, "admin@agu.edu.tr")
+		a := e.ticket(t, stu.Token, map[string]string{"building": "Ambar", "room": "B-204"})
+		e.ticket(t, stu.Token, map[string]string{"building": "ambar", "room": "b-204 "})
+		e.ticket(t, stu.Token, map[string]string{"building": "Ambar", "room": "B-205"})
+		e.ticket(t, stu.Token, map[string]string{"building": "Ambar", "room": "B-204", "category": "internet"})
+		var got Ticket
+		e.call(t, "GET", "/api/tickets/"+itoa(a.ID), adm.Token, nil, &got)
+		if len(got.Similar) != 1 {
+			t.Errorf("benzer arıza: %+v", got.Similar)
+		}
+		var own Ticket
+		e.call(t, "GET", "/api/tickets/"+itoa(a.ID), stu.Token, nil, &own)
+		if own.Similar != nil {
+			t.Errorf("öğrenci benzer arızaları gördü")
+		}
+	})
+}
+
+// subscribe hub'a doğrudan abone olur (SSE bağlantısı açmadan olayları okumak için).
+func subscribe(t *testing.T, e *env) (chan []byte, func()) {
+	ch := e.app.hub.subscribe()
+	return ch, func() { e.app.hub.unsubscribe(ch) }
+}
+
+func waitEvent(t *testing.T, ch chan []byte) Event {
+	t.Helper()
+	select {
+	case b := <-ch:
+		var ev Event
+		_ = json.Unmarshal(b, &ev)
+		return ev
+	case <-time.After(2 * time.Second):
+		t.Fatal("olay gelmedi")
+		return Event{}
 	}
 }

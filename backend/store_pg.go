@@ -183,11 +183,11 @@ func (s *PGStore) importLegacy(ctx context.Context) error {
 
 // ---- kullanıcılar ----
 
-const userCols = `id, name, email, pass_hash, role, verified, token_version, created_at`
+const userCols = `id, name, email, pass_hash, role, verified, token_version, created_at, title, skills`
 
 func scanUser(row pgx.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PassHash, &u.Role, &u.Verified, &u.TokenVersion, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PassHash, &u.Role, &u.Verified, &u.TokenVersion, &u.CreatedAt, &u.Title, &u.Skills)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -223,6 +223,13 @@ func (s *PGStore) ListUsers(ctx context.Context) ([]User, error) {
 
 func (s *PGStore) SetRole(ctx context.Context, id int, role string) (User, error) {
 	return scanUser(s.db.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
+}
+
+func (s *PGStore) SetProfile(ctx context.Context, id int, title string, skills []string) (User, error) {
+	if skills == nil {
+		skills = []string{}
+	}
+	return scanUser(s.db.QueryRow(ctx, `UPDATE users SET title = $2, skills = $3 WHERE id = $1 RETURNING `+userCols, id, title, skills))
 }
 
 func (s *PGStore) SetVerified(ctx context.Context, id int) error {
@@ -271,7 +278,7 @@ func (s *PGStore) DeleteCode(ctx context.Context, userID int, purpose string) er
 
 // ---- arızalar ----
 
-const ticketSelect = `SELECT t.id, t.code, t.category, t.building, t.room, t.title, t.description, t.priority, t.status,
+const ticketSelect = `SELECT t.id, t.code, t.category, t.nature, t.requester_unit, t.report, t.building, t.room, t.title, t.description, t.priority, t.status,
 	t.reporter_id, r.name, r.email, COALESCE(t.assignee_id, 0), COALESCE(a.name, ''),
 	t.created_at, t.updated_at, t.resolved_at,
 	(SELECT count(*) FROM photos p WHERE p.ticket_id = t.id)
@@ -281,7 +288,7 @@ const ticketSelect = `SELECT t.id, t.code, t.category, t.building, t.room, t.tit
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
-	err := row.Scan(&t.ID, &t.Code, &t.Category, &t.Building, &t.Room, &t.Title, &t.Description, &t.Priority, &t.Status,
+	err := row.Scan(&t.ID, &t.Code, &t.Category, &t.Nature, &t.RequesterUnit, &t.Report, &t.Building, &t.Room, &t.Title, &t.Description, &t.Priority, &t.Status,
 		&t.ReporterID, &t.ReporterName, &t.ReporterEmail, &t.AssigneeID, &t.AssigneeName,
 		&t.CreatedAt, &t.UpdatedAt, &t.ResolvedAt, &t.PhotoCount)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -297,10 +304,10 @@ func (s *PGStore) CreateTicket(ctx context.Context, t Ticket) (Ticket, error) {
 			return err
 		}
 		now := time.Now().UTC()
-		if _, err := tx.Exec(ctx, `INSERT INTO tickets (id, code, category, building, room, title, description, priority,
-			status, reporter_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,
-			id, ticketCode(now.Year(), id), t.Category, t.Building, t.Room, t.Title, t.Description, t.Priority,
-			StatusNew, t.ReporterID, now); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO tickets (id, code, category, nature, requester_unit, building, room, title,
+			description, priority, status, reporter_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
+			id, ticketCode(now.Year(), id), t.Category, t.Nature, t.RequesterUnit, t.Building, t.Room, t.Title, t.Description,
+			t.Priority, StatusNew, t.ReporterID, now); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO ticket_events (ticket_id, at, by_id, status, action) VALUES ($1, $2, $3, $4, 'created')`,
@@ -318,14 +325,16 @@ func (s *PGStore) TicketByID(ctx context.Context, id int) (Ticket, error) {
 	if err != nil {
 		return Ticket{}, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT e.at, e.by_id, u.name, e.status, e.note, e.action
-		FROM ticket_events e JOIN users u ON u.id = e.by_id WHERE e.ticket_id = $1 ORDER BY e.at, e.id`, id)
+	rows, err := s.db.Query(ctx, `SELECT e.at, e.by_id, u.name, e.status, e.note, e.action,
+		COALESCE(e.target_id, 0), COALESCE(tu.name, '')
+		FROM ticket_events e JOIN users u ON u.id = e.by_id LEFT JOIN users tu ON tu.id = e.target_id
+		WHERE e.ticket_id = $1 ORDER BY e.at, e.id`, id)
 	if err != nil {
 		return Ticket{}, err
 	}
 	t.History, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (HistoryEntry, error) {
 		var h HistoryEntry
-		return h, r.Scan(&h.At, &h.ByID, &h.ByName, &h.Status, &h.Note, &h.Action)
+		return h, r.Scan(&h.At, &h.ByID, &h.ByName, &h.Status, &h.Note, &h.Action, &h.TargetID, &h.TargetName)
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -409,27 +418,31 @@ func (s *PGStore) AllTickets(ctx context.Context) ([]Ticket, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ticket, error) { return scanTicket(r) })
 }
 
-func (s *PGStore) UpdateTicket(ctx context.Context, id int, by User, status, note, assign string) (Ticket, error) {
+func (s *PGStore) UpdateTicket(ctx context.Context, id int, by User, u TicketUpdate) (Ticket, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		t, err := scanTicket(tx.QueryRow(ctx, ticketSelect+` WHERE t.id = $1 FOR UPDATE OF t`, id))
 		if err != nil {
 			return err
 		}
-		add := applyUpdate(&t, by, status, note, assign, time.Now().UTC())
-		if len(add) == 0 {
-			return nil
+		add, err := applyUpdate(&t, by, u, time.Now().UTC())
+		if err != nil || len(add) == 0 {
+			return err
 		}
 		var assignee *int
 		if t.AssigneeID != 0 {
 			assignee = &t.AssigneeID
 		}
-		if _, err := tx.Exec(ctx, `UPDATE tickets SET status = $2, assignee_id = $3, updated_at = $4, resolved_at = $5 WHERE id = $1`,
-			id, t.Status, assignee, t.UpdatedAt, t.ResolvedAt); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET status = $2, assignee_id = $3, updated_at = $4, resolved_at = $5, report = $6
+			WHERE id = $1`, id, t.Status, assignee, t.UpdatedAt, t.ResolvedAt, t.Report); err != nil {
 			return err
 		}
 		for _, h := range add {
-			if _, err := tx.Exec(ctx, `INSERT INTO ticket_events (ticket_id, at, by_id, status, note, action) VALUES ($1,$2,$3,$4,$5,$6)`,
-				id, h.At, h.ByID, h.Status, h.Note, h.Action); err != nil {
+			var target *int
+			if h.TargetID != 0 {
+				target = &h.TargetID
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO ticket_events (ticket_id, at, by_id, status, note, action, target_id)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, h.At, h.ByID, h.Status, h.Note, h.Action, target); err != nil {
 				return err
 			}
 		}
@@ -439,6 +452,46 @@ func (s *PGStore) UpdateTicket(ctx context.Context, id int, by User, status, not
 		return Ticket{}, err
 	}
 	return s.TicketByID(ctx, id)
+}
+
+func (s *PGStore) OpenAssigned(ctx context.Context) (map[int]int, error) {
+	rows, err := s.db.Query(ctx, `SELECT assignee_id, count(*) FROM tickets
+		WHERE assignee_id IS NOT NULL AND status <> 'cozuldu' GROUP BY assignee_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]int{}
+	for rows.Next() {
+		var id, n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+func (s *PGStore) SimilarTickets(ctx context.Context, t Ticket, since time.Time, limit int) ([]SimilarRef, error) {
+	// Aynı türdeki son arızaları çek, yer eşleşmesini Go'da yap (MemStore ile aynı kural).
+	rows, err := s.db.Query(ctx, `SELECT id, code, title, status, created_at, category, building, room FROM tickets
+		WHERE category = $1 AND created_at >= $2 AND id <> $3 ORDER BY created_at DESC LIMIT 2000`, t.Category, since, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SimilarRef{}
+	for rows.Next() {
+		var r SimilarRef
+		var x Ticket
+		if err := rows.Scan(&r.ID, &r.Code, &r.Title, &r.Status, &r.CreatedAt, &x.Category, &x.Building, &x.Room); err != nil {
+			return nil, err
+		}
+		if sameLocation(x, t) && len(out) < limit {
+			out = append(out, r)
+		}
+	}
+	return out, rows.Err()
 }
 
 func (s *PGStore) Stats(ctx context.Context) (Stats, error) {

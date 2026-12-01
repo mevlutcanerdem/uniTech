@@ -2,6 +2,7 @@ package main
 
 import (
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -20,10 +21,22 @@ type DayCount struct {
 }
 
 type StaffStat struct {
-	ID       int    `json:"id"`
-	Name     string `json:"name"`
-	Open     int    `json:"open"`
-	Resolved int    `json:"resolved"`
+	ID       int     `json:"id"`
+	Name     string  `json:"name"`
+	Title    string  `json:"title"`
+	Open     int     `json:"open"`
+	Resolved int     `json:"resolved"`
+	AvgHours float64 `json:"avg_hours"` // atandığı ve çözülen işlerde ortalama çözüm süresi
+	Reports  int     `json:"reports"`   // doldurduğu iş yapım tutanağı sayısı
+	sum      float64
+}
+
+// MaterialSum raporlama dönemindeki tutanaklarda kullanılan malzemenin toplamı.
+type MaterialSum struct {
+	Name string  `json:"name"`
+	Unit string  `json:"unit"`
+	Qty  float64 `json:"qty"`
+	Uses int     `json:"uses"`
 }
 
 type Report struct {
@@ -36,6 +49,12 @@ type Report struct {
 	ByBuilding      []Count     `json:"by_building"`
 	Daily           []DayCount  `json:"daily"`
 	Staff           []StaffStat `json:"staff"`
+	// Tutanaklardan (dönem içinde yapılan işler)
+	ByWorkType []Count       `json:"by_work_type"`
+	Materials  []MaterialSum `json:"materials"`
+	AfterHours int           `json:"after_hours"`
+	Chronic    int           `json:"chronic"`
+	ByNature   []Count       `json:"by_nature"`
 }
 
 func sortedCounts(m map[string]int) []Count {
@@ -59,7 +78,7 @@ func BuildReport(tickets []Ticket, users []User, days int, now time.Time) Report
 	staff := map[int]*StaffStat{}
 	for _, u := range users {
 		if u.IsStaff() {
-			staff[u.ID] = &StaffStat{ID: u.ID, Name: u.Name}
+			staff[u.ID] = &StaffStat{ID: u.ID, Name: u.Name, Title: u.Title}
 		}
 	}
 	today := now.In(campusTZ)
@@ -74,9 +93,37 @@ func BuildReport(tickets []Ticket, users []User, days int, now time.Time) Report
 
 	var resolveSum float64
 	var resolved int
+	work, nature := map[string]int{}, map[string]int{}
+	mats := map[string]*MaterialSum{}
 	for _, t := range tickets {
 		r.Total++
 		cat[t.Category]++
+		if t.Nature == "" {
+			t.Nature = DefaultNature
+		}
+		nature[t.Nature]++
+		if rp := t.Report; rp != nil && !rp.DoneAt.Before(start) {
+			work[rp.WorkType]++
+			if rp.AfterHours {
+				r.AfterHours++
+			}
+			if rp.Chronic {
+				r.Chronic++
+			}
+			if st, ok := staff[rp.ByID]; ok {
+				st.Reports++
+			}
+			for _, m := range rp.Materials {
+				key := strings.ToLower(strings.TrimSpace(m.Name)) + "|" + strings.ToLower(strings.TrimSpace(m.Unit))
+				ms := mats[key]
+				if ms == nil {
+					ms = &MaterialSum{Name: m.Name, Unit: m.Unit}
+					mats[key] = ms
+				}
+				ms.Qty += m.Qty
+				ms.Uses++
+			}
+		}
 		bld[t.Building]++
 		switch t.Status {
 		case StatusNew:
@@ -111,6 +158,9 @@ func BuildReport(tickets []Ticket, users []User, days int, now time.Time) Report
 				st.Open++
 			} else {
 				st.Resolved++
+				if t.ResolvedAt != nil {
+					st.sum += t.ResolvedAt.Sub(t.CreatedAt).Hours()
+				}
 			}
 		}
 	}
@@ -121,7 +171,25 @@ func BuildReport(tickets []Ticket, users []User, days int, now time.Time) Report
 	r.ByBuilding = sortedCounts(bld)
 	r.Daily = daily
 	for _, st := range staff {
+		if st.Resolved > 0 {
+			st.AvgHours = st.sum / float64(st.Resolved)
+		}
 		r.Staff = append(r.Staff, *st)
+	}
+	r.ByWorkType = sortedCounts(work)
+	r.ByNature = sortedCounts(nature)
+	r.Materials = []MaterialSum{}
+	for _, m := range mats {
+		r.Materials = append(r.Materials, *m)
+	}
+	sort.Slice(r.Materials, func(i, j int) bool {
+		if r.Materials[i].Uses != r.Materials[j].Uses {
+			return r.Materials[i].Uses > r.Materials[j].Uses
+		}
+		return r.Materials[i].Name < r.Materials[j].Name
+	})
+	if len(r.Materials) > 15 {
+		r.Materials = r.Materials[:15]
 	}
 	sort.Slice(r.Staff, func(i, j int) bool {
 		if r.Staff[i].Resolved != r.Staff[j].Resolved {

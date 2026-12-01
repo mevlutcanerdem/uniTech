@@ -1,6 +1,6 @@
 from django import template
 
-from portal.constants import CATEGORIES, PRIORITIES, ROLES, STATUSES
+from portal.constants import CATEGORIES, MAINT_KINDS, NATURES, PRIORITIES, ROLES, STATUSES, WORK_TYPES
 from portal.i18n import BUILDINGS_EN, CATEGORIES_EN, tr
 
 register = template.Library()
@@ -40,6 +40,40 @@ def status_label(v, lang="tr"):
 @register.filter
 def role_label(v, lang="tr"):
     return tr(lang, ROLES.get(v, v))
+
+
+@register.filter
+def nature_label(v, lang="tr"):
+    return tr(lang, NATURES.get(v or "ariza", v))
+
+
+@register.filter
+def work_label(v, lang="tr"):
+    return tr(lang, WORK_TYPES.get(v, v))
+
+
+@register.filter
+def maint_label(v, lang="tr"):
+    return tr(lang, MAINT_KINDS.get(v, v))
+
+
+@register.filter
+def qty(v, lang="tr"):
+    """Malzeme miktarı: 2 -> "2", 12.5 -> "12,5"."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    s = f"{f:.3f}".rstrip("0").rstrip(".")
+    return s.replace(".", ",") if lang == "tr" else s
+
+
+@register.filter
+def get(d, key):
+    try:
+        return d.get(key)
+    except AttributeError:
+        return None
 
 
 @register.filter

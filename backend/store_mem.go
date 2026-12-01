@@ -120,6 +120,15 @@ func (s *MemStore) ListUsers(_ context.Context) ([]User, error) {
 	return slices.Clone(s.d.Users), nil
 }
 
+func cloneReport(r *WorkReport) *WorkReport {
+	if r == nil {
+		return nil
+	}
+	c := *r
+	c.Materials = slices.Clone(r.Materials)
+	return &c
+}
+
 func (s *MemStore) SetRole(_ context.Context, id int, role string) (User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,6 +137,17 @@ func (s *MemStore) SetRole(_ context.Context, id int, role string) (User, error)
 		return User{}, ErrNotFound
 	}
 	s.d.Users[i].Role = role
+	return s.d.Users[i], s.saveLocked()
+}
+
+func (s *MemStore) SetProfile(_ context.Context, id int, title string, skills []string) (User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.userIdx(id)
+	if i < 0 {
+		return User{}, ErrNotFound
+	}
+	s.d.Users[i].Title, s.d.Users[i].Skills = title, slices.Clone(skills)
 	return s.d.Users[i], s.saveLocked()
 }
 
@@ -222,6 +242,7 @@ func (s *MemStore) CreateTicket(_ context.Context, t Ticket) (Ticket, error) {
 // detailLocked arızanın kopyasını fotoğraf listesiyle döner.
 func (s *MemStore) detailLocked(t Ticket) Ticket {
 	t.History = slices.Clone(t.History)
+	t.Report = cloneReport(t.Report)
 	t.Photos = []PhotoRef{}
 	for _, p := range s.d.Photos {
 		if p.TicketID == t.ID {
@@ -234,6 +255,7 @@ func (s *MemStore) detailLocked(t Ticket) Ticket {
 
 func (s *MemStore) summaryLocked(t Ticket) Ticket {
 	t.History = nil
+	t.Report = cloneReport(t.Report)
 	t.Photos = nil
 	t.PhotoCount = 0
 	for _, p := range s.d.Photos {
@@ -279,20 +301,57 @@ func (s *MemStore) AllTickets(_ context.Context) ([]Ticket, error) {
 	return out, nil
 }
 
-func (s *MemStore) UpdateTicket(_ context.Context, id int, by User, status, note, assign string) (Ticket, error) {
+func (s *MemStore) UpdateTicket(_ context.Context, id int, by User, u TicketUpdate) (Ticket, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.ticketIdx(id)
 	if i < 0 {
 		return Ticket{}, ErrNotFound
 	}
-	t := &s.d.Tickets[i]
-	add := applyUpdate(t, by, status, note, assign, time.Now().UTC())
+	t := s.d.Tickets[i] // hata olursa asıl kayıt değişmesin
+	t.History = slices.Clone(t.History)
+	add, err := applyUpdate(&t, by, u, time.Now().UTC())
+	if err != nil {
+		return Ticket{}, err
+	}
 	if len(add) == 0 {
-		return s.detailLocked(*t), nil
+		return s.detailLocked(t), nil
 	}
 	t.History = append(t.History, add...)
-	return s.detailLocked(*t), s.saveLocked()
+	s.d.Tickets[i] = t
+	return s.detailLocked(t), s.saveLocked()
+}
+
+func (s *MemStore) OpenAssigned(_ context.Context) (map[int]int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := map[int]int{}
+	for _, t := range s.d.Tickets {
+		if t.AssigneeID != 0 && t.Status != StatusDone {
+			out[t.AssigneeID]++
+		}
+	}
+	return out, nil
+}
+
+func (s *MemStore) SimilarTickets(_ context.Context, t Ticket, since time.Time, limit int) ([]SimilarRef, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var match []Ticket
+	for _, x := range s.d.Tickets {
+		if x.ID != t.ID && !x.CreatedAt.Before(since) && sameLocation(x, t) {
+			match = append(match, x)
+		}
+	}
+	slices.SortFunc(match, func(a, b Ticket) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	out := []SimilarRef{}
+	for _, x := range match {
+		if len(out) == limit {
+			break
+		}
+		out = append(out, SimilarRef{x.ID, x.Code, x.Title, x.Status, x.CreatedAt})
+	}
+	return out, nil
 }
 
 func (s *MemStore) Stats(_ context.Context) (Stats, error) {

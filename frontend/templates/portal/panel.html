@@ -35,12 +35,14 @@
   window.UNITECH = {
     streamUrl: "{{ API_PUBLIC_URL|escapejs }}/api/events?token={{ stream_token|urlencode|escapejs }}",
     listUrl: "{% url 'panel_list' %}",
+    meId: {{ me.id|default:0 }},
     text: {
       live: "{% t 'Canlı' %}",
       reconnecting: "{% t 'Yeniden bağlanıyor…' %}",
       unsupported: "{% t 'Canlı güncelleme desteklenmiyor' %}",
       newIssue: "{% t 'Yeni arıza' %}",
-      urgent: "{% t 'ACİL' %}"
+      urgent: "{% t 'ACİL' %}",
+      assignedToYou: "{% t 'Sana yeni iş atandı' %}"
     }
   };
 </script>

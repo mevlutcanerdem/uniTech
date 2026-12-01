@@ -4,34 +4,69 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>{% t "Kullanıcılar ve roller" %}</h1>
-    <p>{% t "Teknik ekip üyelerine “Teknik ekip” rolünü ver; panele erişip arıza durumlarını güncelleyebilirler." %}</p>
+    <h1>{% t "Ekip ve kullanıcılar" %}</h1>
+    <p>{% t "Teknik personele unvan ve uzmanlık alanı ver: atama yaparken uzman olanlar önce çıkar. Birim amiri işleri personele atayabilir ve resmî formda talep edenin açık adını görür." %}</p>
   </div>
+</div>
+
+<section class="team-grid">
+  {% for u in team %}
+  <form class="card member" method="post" action="{% url 'set_role' u.id %}" data-lock>
+    {% csrf_token %}<input type="hidden" name="profile" value="1">
+    <div class="member-head">
+      <span class="person"><span class="avatar">{{ u.name|initials }}</span><span>{{ u.name }}<br><span class="hint">{{ u.email }}</span></span></span>
+      <span class="role role-{{ u.role }}">{{ u.role|role_label:LANG }}</span>
+    </div>
+    <div class="row">
+      <label>{% t "Rol" %}
+        {% if u.id == me.id %}<input value="{{ u.role|role_label:LANG }}" disabled><input type="hidden" name="role" value="{{ u.role }}">
+        {% else %}<select name="role">{% for key, label in roles.items %}<option value="{{ key }}" {% if u.role == key %}selected{% endif %}>{{ key|role_label:LANG }}</option>{% endfor %}</select>{% endif %}
+      </label>
+      <label>{% t "Unvan" %}
+        <input name="title" maxlength="80" value="{{ u.title }}" placeholder="{% t 'Örn. Elektrik teknisyeni' %}">
+      </label>
+    </div>
+    <fieldset>
+      <legend>{% t "Uzmanlık alanları" %}</legend>
+      <div class="chips">
+        {% for key, label in categories.items %}
+        <label class="chip cc-{{ key }}"><input type="checkbox" name="skills" value="{{ key }}" {% if key in u.skills %}checked{% endif %}><span>{% icon key 14 %}{{ key|category_label:LANG }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <button class="btn small" type="submit">{% t "Kaydet" %}</button>
+  </form>
+  {% endfor %}
+</section>
+
+<div class="page-head sub">
+  <div><h2>{% t "Diğer kullanıcılar" %}</h2><p>{% t "Ekibe eklemek istediğin kişiyi bul ve rolünü “Teknik ekip” veya “Birim amiri” yap." %}</p></div>
+  <form class="search-form" method="get"><span class="field-icon">{% icon "search" 18 %}<input type="search" name="q" value="{{ q }}" placeholder="{% t 'Ad veya e-posta ara' %}" aria-label="{% t 'Ara' %}"></span></form>
 </div>
 <div class="table-wrap">
   <table>
-    <thead><tr><th>{% t "Kişi" %}</th><th>{% t "E-posta" %}</th><th>{% t "Kayıt" %}</th><th>{% t "Rol" %}</th><th>{% t "Değiştir" %}</th></tr></thead>
+    <thead><tr><th>{% t "Kişi" %}</th><th>{% t "E-posta" %}</th><th>{% t "Kayıt" %}</th><th>{% t "Rol" %}</th></tr></thead>
     <tbody>
-      {% for u in users %}
+      {% for u in others %}
       <tr>
         <td><span class="person"><span class="avatar">{{ u.name|initials }}</span>{{ u.name }}</span></td>
         <td>{{ u.email }}</td>
         <td>{{ u.created_at|date:"j M Y" }}</td>
-        <td><span class="role role-{{ u.role }}">{{ u.role|role_label:LANG }}</span></td>
         <td>
-          {% if u.id == me.id %}<span class="hint">{% t "Sen" %}</span>{% else %}
           <form method="post" action="{% url 'set_role' u.id %}">
-            {% csrf_token %}
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
             <select name="role" aria-label="{{ u.name }} {% t 'Rol' %}">
               {% for key, label in roles.items %}<option value="{{ key }}" {% if u.role == key %}selected{% endif %}>{{ key|role_label:LANG }}</option>{% endfor %}
             </select>
             <button class="btn small" type="submit">{% t "Kaydet" %}</button>
           </form>
-          {% endif %}
         </td>
       </tr>
+      {% empty %}
+      <tr><td colspan="4" class="hint">{% t "Kullanıcı bulunamadı." %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+{% if others_total > others|length %}<p class="hint">{% t "İlk {n} kişi gösteriliyor; aramayı daralt." n=others|length %}</p>{% endif %}
 {% endblock %}

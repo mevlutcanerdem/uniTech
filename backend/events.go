@@ -22,12 +22,19 @@ func NewHub() *Hub { return &Hub{subs: map[chan []byte]struct{}{}, done: make(ch
 func (h *Hub) CloseAll() { h.once.Do(func() { close(h.done) }) }
 
 type Event struct {
-	Type     string `json:"type"` // "created" | "updated"
-	TicketID int    `json:"ticket_id"`
-	Code     string `json:"code"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Priority string `json:"priority"`
+	Type       string `json:"type"` // "created" | "updated" | "assigned"
+	TicketID   int    `json:"ticket_id"`
+	Code       string `json:"code"`
+	Title      string `json:"title"`
+	Status     string `json:"status"`
+	Priority   string `json:"priority"`
+	AssigneeID int    `json:"assignee_id,omitempty"`
+	ByID       int    `json:"by_id,omitempty"`
+}
+
+func ticketEvent(typ string, t Ticket, by int) Event {
+	return Event{Type: typ, TicketID: t.ID, Code: t.Code, Title: t.Title, Status: t.Status, Priority: t.Priority,
+		AssigneeID: t.AssigneeID, ByID: by}
 }
 
 func (h *Hub) Publish(e Event) {

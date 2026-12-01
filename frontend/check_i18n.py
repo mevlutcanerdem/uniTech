@@ -19,7 +19,10 @@ for f in (root / "portal").glob("*.py"):
     found |= set(re.findall(r'_\(request,\s*"([^"]+)"', src))
     found |= set(re.findall(r'tr\(lang,\s*"([^"]+)"', src))
     found |= set(re.findall(r'msg = "([^"]+)" if roles', src))
-for v in ["Öğrenci", "Teknik ekip", "Yönetici", "Yeni", "İşlemde", "Çözüldü", "Düşük", "Orta", "Acil"]:
+from portal.constants import MAINT_KINDS, NATURES, ROLES, WORK_TYPES  # noqa: E402
+
+for v in ["Yeni", "İşlemde", "Çözüldü", "Düşük", "Orta", "Acil", *ROLES.values(), *NATURES.values(),
+          *WORK_TYPES.values(), *MAINT_KINDS.values()]:
     found.add(v)
 missing = sorted(s for s in found if s not in EN)
 print(f"{len(found)} metin, {len(missing)} eksik")

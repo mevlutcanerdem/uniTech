@@ -52,6 +52,42 @@
     });
   });
 
+  // Seçime göre alan göster/gizle: data-reveal="id" gösterir, data-conceal="id" gizler.
+  // JavaScript yoksa alanlar hep görünür kalır (data-hidden sadece burada uygulanır).
+  document.querySelectorAll("[data-hidden]").forEach(function (el) { el.hidden = true; });
+  document.querySelectorAll("[data-reveal], [data-conceal]").forEach(function (input) {
+    input.addEventListener("change", function () {
+      if (!input.checked) return;
+      var show = input.dataset.reveal, hide = input.dataset.conceal;
+      if (show) { var s = document.getElementById(show); if (s) s.hidden = false; }
+      if (hide) { var h = document.getElementById(hide); if (h) h.hidden = true; }
+    });
+  });
+
+  // Malzeme tablosuna satır ekle: son satırı kopyalar, alan adlarındaki sırayı artırır.
+  document.querySelectorAll("[data-add-row]").forEach(function (btn) {
+    var table = document.getElementById(btn.dataset.addRow);
+    if (!table) return;
+    var max = parseInt(table.dataset.max || "30", 10);
+    function rows() { return table.querySelectorAll(".mat-row:not(.head)"); }
+    function sync() { btn.hidden = rows().length >= max; }
+    btn.addEventListener("click", function () {
+      var all = rows(), last = all[all.length - 1];
+      if (!last || all.length >= max) return;
+      var row = last.cloneNode(true), i = all.length;
+      row.querySelector(".num").textContent = i + 1;
+      row.querySelectorAll("input").forEach(function (inp) {
+        inp.value = "";
+        inp.name = inp.name.replace(/_\d+$/, "_" + i);
+        inp.setAttribute("aria-label", inp.getAttribute("aria-label").replace(/\d+$/, String(i + 1)));
+      });
+      table.appendChild(row);
+      row.querySelector("input").focus();
+      sync();
+    });
+    sync();
+  });
+
   // 6 haneli kod alanı: sadece rakam
   document.querySelectorAll("input[data-code]").forEach(function (el) {
     el.addEventListener("input", function () { el.value = el.value.replace(/\D/g, "").slice(0, 6); });

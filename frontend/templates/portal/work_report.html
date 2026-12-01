@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load portal_tags portal_icons %}
+{% block title %}{% t "İş yapım tutanağı" %} · {{ t.code }}{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'ticket' t.id %}">{% icon "arrow-left" 16 %}{{ t.code }}</a>
+<div class="page-head">
+  <div>
+    <span class="code">{% t "İş Talep Formu" %} · {% t "İş yapım tutanağı" %}</span>
+    <h1>{% if editing %}{% t "Tutanağı düzenle" %}{% else %}{% t "İş yapım tutanağı" %}{% endif %}</h1>
+    <p>{% t "Yapılan işi ve kullanılan malzemeyi yaz. Kaydedince arıza “Çözüldü” olarak kapanır ve resmî forma işlenir." %}</p>
+  </div>
+</div>
+
+<section class="card summary">
+  <span class="tile cc-{{ t.category }}">{% icon t.category 22 %}</span>
+  <div class="summary-body">
+    <strong>{{ t.title }}</strong>
+    <div class="t-meta">
+      <span class="code">{{ t.code }}</span>
+      <span>{% icon "pin" 15 %}{{ t.building|building_label:LANG }}{% if t.room %} · {{ t.room }}{% endif %}</span>
+      <span>{{ t.nature|nature_label:LANG }}</span>
+      <span>{% icon "clock" 15 %}{{ t.created_at|date:"j F Y, H:i" }}</span>
+    </div>
+  </div>
+</section>
+
+<form class="card elevated stack" method="post" novalidate data-lock>
+  {% csrf_token %}
+  <div class="row">
+    <label for="done_at">{% t "İş yapım tarihi ve saati" %}
+      <input id="done_at" name="done_at" type="datetime-local" value="{{ form.done_at }}" required>
+    </label>
+    <label class="check" for="after_hours"><input id="after_hours" name="after_hours" type="checkbox" value="1" {% if form.after_hours %}checked{% endif %}><span>{% t "Mesai dışı yapıldı" %}</span></label>
+  </div>
+
+  <fieldset>
+    <legend>{% t "Yapılan işin niteliği" %}</legend>
+    <div class="segs five">
+      {% for key, label in work_types.items %}
+      <label class="seg sc-work"><input type="radio" name="work_type" value="{{ key }}" {% if form.work_type == key %}checked{% endif %} {% if key == 'bakim' %}data-reveal="maint"{% else %}data-conceal="maint"{% endif %}><span>{{ key|work_label:LANG }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset id="maint" class="sub" {% if form.work_type != 'bakim' %}data-hidden{% endif %}>
+    <legend>{% t "Bakım-onarım türü" %}</legend>
+    <div class="segs">
+      {% for key, label in maint_kinds.items %}
+      <label class="seg sc-work"><input type="radio" name="maint_kind" value="{{ key }}" {% if form.maint_kind == key %}checked{% endif %}><span>{{ key|maint_label:LANG }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{% t "Kronik veya tekrarlayan iş mi?" %}</legend>
+    {% if t.similar %}<p class="hint warn-text">{% icon "alert" 15 %}{% t "Bu yerde son 90 günde {n} benzer arıza var." n=t.similar|length %}</p>{% endif %}
+    <div class="segs two">
+      <label class="seg sc-acil"><input type="radio" name="chronic" value="1" {% if form.chronic %}checked{% endif %} data-reveal="chronic-note"><span>{% t "Evet" %}</span></label>
+      <label class="seg sc-dusuk"><input type="radio" name="chronic" value="0" {% if not form.chronic %}checked{% endif %} data-conceal="chronic-note"><span>{% t "Hayır" %}</span></label>
+    </div>
+    <label id="chronic-note" for="chronic_note" {% if not form.chronic %}data-hidden{% endif %}>{% t "Evet ise açıklama" %}
+      <textarea id="chronic_note" name="chronic_note" maxlength="500" rows="2" placeholder="{% t 'Örn. Aynı prizde bu ay üçüncü arıza; hat yenilenmeli.' %}">{{ form.chronic_note }}</textarea>
+    </label>
+  </fieldset>
+
+  <label for="work_done">{% t "Yapılan iş" %} <small>{% t "Anlaşılır ve somut tanımla" %}</small>
+    <textarea id="work_done" name="work_done" maxlength="3000" required placeholder="{% t 'Örn. Arızalı 16A sigorta ve priz değiştirildi, hat test edildi, enerji verildi.' %}">{{ form.work_done }}</textarea>
+  </label>
+
+  <fieldset>
+    <legend>{% t "Kullanılan malzeme" %} <small class="hint">{% t "Malzeme kullanılmadıysa boş bırak" %}</small></legend>
+    <div class="mat-table" id="materials" data-max="{{ max_materials }}">
+      <div class="mat-row head" aria-hidden="true"><span>#</span><span>{% t "Malzeme adı" %}</span><span>{% t "Miktar" %}</span><span>{% t "Birim" %}</span></div>
+      {% for m in rows %}
+      <div class="mat-row">
+        <span class="num">{{ forloop.counter }}</span>
+        <input name="m_name_{{ forloop.counter0 }}" maxlength="120" value="{{ m.name|default:'' }}" aria-label="{% t 'Malzeme adı' %} {{ forloop.counter }}" placeholder="{% t 'Örn. NYM kablo 3x2,5' %}">
+        <input name="m_qty_{{ forloop.counter0 }}" inputmode="decimal" value="{% if m.qty_raw %}{{ m.qty_raw }}{% elif m.qty %}{{ m.qty|qty:LANG }}{% endif %}" aria-label="{% t 'Miktar' %} {{ forloop.counter }}" placeholder="0">
+        <input name="m_unit_{{ forloop.counter0 }}" maxlength="20" list="units" value="{{ m.unit|default:'' }}" aria-label="{% t 'Birim' %} {{ forloop.counter }}" placeholder="{% t 'adet' %}">
+      </div>
+      {% endfor %}
+    </div>
+    <datalist id="units">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
+    <button class="btn small add-row" type="button" data-add-row="materials">{% icon "plus" 15 %}{% t "Satır ekle" %}</button>
+  </fieldset>
+
+  <label for="note">{% t "Öğrenciye not" %} <small>{% t "İsteğe bağlı" %}</small>
+    <input id="note" name="note" maxlength="500" placeholder="{% t 'Örn. Sorun giderildi, tekrar olursa yeni bildirim aç.' %}">
+  </label>
+
+  <div class="signer">
+    <span class="avatar">{{ me.name|initials }}</span>
+    <div><span class="hint">{% t "İşi yapan personel" %}</span><br><strong>{{ me.name }}</strong></div>
+  </div>
+
+  {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
+  <button class="btn primary" type="submit">{% icon "check" 18 %}{% if editing %}{% t "Tutanağı güncelle" %}{% else %}{% t "Tutanağı kaydet ve işi kapat" %}{% endif %}</button>
+</form>
+{% endblock %}

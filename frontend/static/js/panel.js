@@ -8,17 +8,36 @@
   let toastTimer, refreshTimer, busy = false, pending = false, lastRun = 0, lastId = null;
   const MIN_GAP = 2000; // arıza yağmurunda listeyi en fazla 2 saniyede bir yenile
 
-  function showToast(text) {
+  function showToast(text, important) {
     toastText.textContent = text;
     toast.hidden = false;
+    toast.classList.toggle("important", !!important);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast.hidden = true), 5000);
+    toastTimer = setTimeout(() => (toast.hidden = true), important ? 12000 : 5000);
   }
 
-  // Not yazılırken listeyi ezmemek için, kullanıcı bir alana yazıyorsa bekle.
+  // İş atanınca kısa bir uyarı sesi. Tarayıcı, sayfayla etkileşim olmadan sesi engelleyebilir; o zaman sessiz geçer.
+  let audio;
+  function chime() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audio.currentTime;
+      [880, 1175].forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = f; o.type = "sine";
+        g.gain.setValueAtTime(0.0001, now + i * 0.18);
+        g.gain.exponentialRampToValueAtTime(0.2, now + i * 0.18 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.3);
+        o.connect(g).connect(audio.destination);
+        o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.32);
+      });
+    } catch (e) { /* ses desteklenmiyor */ }
+  }
+
+  // Not yazılırken veya personel seçilirken listeyi ezmemek için bekle.
   function typing() {
     const a = document.activeElement;
-    return a && body.contains(a) && a.tagName === "INPUT" && a.value;
+    return a && body.contains(a) && ((a.tagName === "INPUT" && a.value) || a.tagName === "SELECT");
   }
 
   // Olayları birleştir: art arda gelen olaylar tek bir yenilemeye dönüşür.
@@ -57,6 +76,9 @@
     try { d = JSON.parse(ev.data); } catch (e) {}
     if (d.type === "created") {
       showToast((d.priority === "acil" ? T.urgent + " · " : "") + T.newIssue + ": " + (d.title || d.code));
+    } else if (d.type === "assigned" && d.assignee_id === cfg.meId && d.by_id !== cfg.meId) {
+      showToast(T.assignedToYou + ": " + (d.title || d.code), true);
+      chime();
     }
     schedule(d.ticket_id);
   });

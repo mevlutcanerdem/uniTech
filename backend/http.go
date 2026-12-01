@@ -222,6 +222,8 @@ func (a *App) Routes() http.Handler {
 	m.HandleFunc("GET /api/tickets", a.auth(a.listTickets))
 	m.HandleFunc("GET /api/tickets/{id}", a.auth(a.getTicket))
 	m.HandleFunc("PATCH /api/tickets/{id}", a.staff(a.updateTicket))
+	m.HandleFunc("PUT /api/tickets/{id}/report", a.staff(a.saveReport))
+	m.HandleFunc("GET /api/staff", a.staff(a.listStaff))
 	m.HandleFunc("POST /api/tickets/{id}/photos", a.verified(a.uploadPhoto))
 	m.HandleFunc("GET /api/photos/{id}", a.auth(a.getPhoto))
 	m.HandleFunc("GET /api/stats", a.staff(a.stats))
@@ -229,7 +231,7 @@ func (a *App) Routes() http.Handler {
 	m.HandleFunc("GET /api/events", a.cors(a.staff(a.hub.ServeSSE)))
 
 	m.HandleFunc("GET /api/users", a.admin(a.listUsers))
-	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.setRole))
+	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.updateUser))
 	return withMiddleware(m)
 }
 
@@ -246,6 +248,7 @@ func (a *App) health(w http.ResponseWriter, r *http.Request) {
 func (a *App) meta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"categories": Categories, "priorities": Priorities, "statuses": Statuses, "domain": AllowedDomain,
+		"natures": Natures, "work_types": WorkTypes, "maint_kinds": MaintKinds,
 		"verification": a.mailer != nil, "max_photos": MaxPhotosPerTicket,
 	})
 }

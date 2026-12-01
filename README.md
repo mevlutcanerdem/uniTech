@@ -13,15 +13,18 @@ Abdullah Gül Üniversitesi için arıza bildirim sistemi. Öğrenciler kampüst
 - **Sadece okul e-postası:** Kayıt yalnızca `@agu.edu.tr` adresleriyle yapılabilir. E-posta göndericisi tanımlıysa adrese 6 haneli doğrulama kodu gider; doğrulanmadan arıza bildirilemez.
 - **Şifre sıfırlama:** “Şifremi unuttum” ile e-postaya kod gelir; şifre değişince diğer cihazlardaki oturumlar kapanır.
 - **Fotoğraf:** Arızaya en fazla 3 fotoğraf eklenebilir. Sunucu fotoğrafı küçültür, telefonun döndürme bilgisini uygular ve konum gibi EXIF verilerini siler.
-- **Arıza bildirme:** Tür, bina, kat/oda, açıklama ve aciliyet seçilir. Her bildirime takip numarası verilir (`AGU-2026-00042`).
+- **Arıza bildirme:** Tür, iş talep niteliği (Arıza / İmalat / Montaj / Önleyici bakım), bina, kat/oda, açıklama, aciliyet ve talep edenin birimi/unvanı girilir. Her bildirime iş talep numarası verilir (`AGU-2026-00042`).
+- **Yapı İşleri İş Talep Formu (AGÜ.502.08.FRM.02) uyumu:** Kâğıt formdaki her alan sistemde karşılanır. İşi yapan personel **iş yapım tutanağını** (tarih/saat, mesai dışı, yapılan işin niteliği ve bakım türü, kronik/tekrarlayan iş, yapılan iş, kullanılan malzeme tablosu) doldurmadan arıza “Çözüldü” yapılamaz. Her arıza resmî formun birebir düzeninde **PDF** olarak indirilebilir; elektronik onaylar imza kutularına yazılır, birim amiri kutusu ıslak imza için boş kalır.
+- **Kronik arıza uyarısı:** Aynı yerde ve aynı türde son 90 günde açılmış arızalar ekibe gösterilir ve tutanakta önerilir.
 - **Bildirimlerim:** Öğrenci kendi arızalarının durumunu (Yeni → İşlemde → Çözüldü) ve ekibin notlarını görür.
 - **Teknik ekip paneli:** Yeni arızalar sayfa yenilenmeden gelir (Server-Sent Events). Acil olanlar en üstte durur. Duruma, türe göre filtre ve arama vardır.
 - **Geçmiş:** Her arızanın kim tarafından ne zaman güncellendiği kayıt altındadır.
-- **Roller:** Öğrenci, Teknik ekip, Yönetici. Yönetici, “Kullanıcılar” sayfasından ekip üyelerine rol verir.
+- **Roller:** Öğrenci, Teknik ekip, Birim amiri, Yönetici. Yönetici, “Kullanıcılar” sayfasından rol, unvan ve uzmanlık alanı (Elektrik, Tesisat…) verir.
 - **Ayrı ekip girişi:** Teknik ekip `/ekip/giris/` adresinden girer ve kendine özel menüyü görür (Panel, Bana atananlar, Raporlar).
 - **Arızayı üzerine alma:** Teknisyen arızayı üstlenir, kimde olduğu herkese görünür. “İşlemde” yapılan arıza otomatik olarak işlemi yapana atanır.
-- **Raporlar:** Günlük bildirilen/çözülen grafiği, türe ve binaya göre dağılım, ortalama çözüm süresi, ekip performansı.
-- **Gizlilik:** Arızayı bildiren öğrencinin adı ve e-postası her yerde maskelenir (`M*** C*** E***`).
+- **İlgili personele atama:** Birim amiri ve yönetici işi ekipten birine atar. Listede o arıza türünde uzman olanlar (★) ve üzerinde en az açık iş olanlar önce çıkar. Atanan kişiye panelinde anında sesli bildirim gider; her atama geçmişe yazılır.
+- **Raporlar:** Günlük bildirilen/çözülen grafiği, türe ve binaya göre dağılım, ortalama çözüm süresi, personel bazında iş yükü (açık, çözülen, ortalama süre, tutanak), yapılan işin niteliği, mesai dışı ve kronik işler, en çok kullanılan malzeme.
+- **Gizlilik:** Arızayı bildiren öğrencinin adı ve e-postası her yerde maskelenir (`M*** C*** E***`). Açık ad yalnızca resmî formun PDF'inde, birim amiri ve yöneticiye (ve talep eden kişinin kendisine) görünür.
 - **Türkçe / İngilizce:** Üst bardaki TR / EN seçiciyle dil değişir. Yeni metin eklerken `frontend/portal/i18n.py` içine İngilizcesini ekle; `python frontend/check_i18n.py` eksikleri listeler.
 
 ## Mimari
@@ -94,9 +97,11 @@ python manage.py runserver
 | `POST` | `/api/tickets`, `/api/tickets/{id}/photos` (multipart `photo`) | Doğrulanmış kullanıcı |
 | `GET` | `/api/tickets?status=&category=&assignee=me\|none&q=&scope=mine` | Öğrenci kendi arızalarını, ekip tümünü görür |
 | `GET` | `/api/tickets/{id}`, `/api/photos/{id}` | Sahibi veya ekip |
-| `PATCH` | `/api/tickets/{id}` `{status, note, assign}` | Teknik ekip |
+| `PATCH` | `/api/tickets/{id}` `{status, note, assign}` — `assign`: `me`, `none` veya personel numarası (başkasına atama: birim amiri/yönetici) | Teknik ekip |
+| `PUT` | `/api/tickets/{id}/report` `{done_at, after_hours, work_type, maint_kind, chronic, chronic_note, work_done, materials[], note}` — iş yapım tutanağı, arızayı kapatır | Teknik ekip |
+| `GET` | `/api/staff` — ekip, uzmanlık ve açık iş sayısı | Teknik ekip |
 | `GET` | `/api/stats`, `/api/reports?days=14\|30`, `/api/events` (SSE) | Teknik ekip |
-| `GET` / `PATCH` | `/api/users`, `/api/users/{id}` `{role}` | Yönetici |
+| `GET` / `PATCH` | `/api/users`, `/api/users/{id}` `{role, title, skills}` | Yönetici |
 
 Hatalar `{"error": "...", "code": "..."}` biçiminde döner; hız sınırına takılan isteklerde `Retry-After` başlığı vardır.
 

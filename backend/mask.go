@@ -46,6 +46,15 @@ func anonymize(t Ticket) Ticket {
 	return t
 }
 
+// present arızayı bakan kişiye göre hazırlar. Bildiren kişi kendi adını açık görür;
+// resmî form (full) sadece birim amiri ve yönetici için açık isim içerir. Diğer herkes gizli görür.
+func present(viewer User, t Ticket, full bool) Ticket {
+	if t.ReporterID == viewer.ID || (full && viewer.CanManage()) {
+		return t
+	}
+	return anonymize(t)
+}
+
 func anonymizeAll(ts []Ticket) []Ticket {
 	out := make([]Ticket, len(ts))
 	for i, t := range ts {

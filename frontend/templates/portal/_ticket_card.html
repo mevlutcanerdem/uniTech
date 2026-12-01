@@ -12,6 +12,8 @@
       <span>{% icon "pin" 15 %}{{ t.building|building_label:LANG }}{% if t.room %} · {{ t.room }}{% endif %}</span>
       <span class="prio prio-{{ t.priority }}{% if t.priority == 'acil' %} urgent{% endif %}">{{ t.priority|priority_label:LANG }}</span>
       {% if t.photo_count %}<span>{% icon "camera" 15 %}{{ t.photo_count }}</span>{% endif %}
+      {% if t.nature and t.nature != 'ariza' %}<span class="tag">{{ t.nature|nature_label:LANG }}</span>{% endif %}
+      {% if t.report %}<span class="tag ok">{% icon "clipboard" 13 %}{% t "Tutanaklı" %}</span>{% endif %}
       <span title="{{ t.created_at|date:'j F Y H:i' }}">{% icon "clock" 15 %}{% t "{x} önce" x=t.created_at|timesince %}</span>
       {% if manage %}<span>{% icon "user" 15 %}{{ t.reporter_name }}</span>{% endif %}
     </div>
@@ -30,14 +32,28 @@
         <span class="who"><span class="avatar xs">{{ t.assignee_name|initials }}</span>{% t "{name} üzerinde" name=t.assignee_name %}</span>
         <form method="post" action="{% url 'ticket_update' t.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ nxt }}"><input type="hidden" name="assign" value="me"><button class="btn small ghost" type="submit">{% t "Devral" %}</button></form>
       {% endif %}
+      {% if t.assign_opts %}
+      <form class="assign-inline" method="post" action="{% url 'ticket_update' t.id %}">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ nxt }}">
+        <select name="assign" aria-label="{% t 'Personele ata' %}" required>
+          <option value="">{% t "Personele ata…" %}</option>
+          {% for s in t.assign_opts %}{% if not s.current %}<option value="{{ s.id }}">{% if s.expert %}★ {% endif %}{{ s.name }} · {% t "{n} açık iş" n=s.open %}</option>{% endif %}{% endfor %}
+        </select>
+        <button class="btn small" type="submit">{% t "Ata" %}</button>
+      </form>
+      {% endif %}
     </div>
     <div class="st-group">
       {% for key, label in statuses.items %}
+      {% if key == 'cozuldu' and not t.report and t.status != 'cozuldu' %}
+      <a class="btn small st st-cozuldu" href="{% url 'work_report' t.id %}" title="{% t 'Tutanağı doldur ve kapat' %}">{% icon "clipboard" 14 %}{{ key|status_label:LANG }}</a>
+      {% else %}
       <form method="post" action="{% url 'ticket_update' t.id %}">
         {% csrf_token %}<input type="hidden" name="next" value="{{ nxt }}">
         <input type="hidden" name="status" value="{{ key }}">
         <button class="btn small st st-{{ key }}" type="submit" aria-pressed="{% if t.status == key %}true{% else %}false{% endif %}">{{ key|status_label:LANG }}</button>
       </form>
+      {% endif %}
       {% endfor %}
     </div>
     <form class="note" method="post" action="{% url 'ticket_update' t.id %}">

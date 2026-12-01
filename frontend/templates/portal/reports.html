@@ -73,18 +73,48 @@
 
 {% if r.staff %}
 <section class="card flush">
-  <h2 class="pad">{% t "Ekip performansı" %}</h2>
+  <h2 class="pad">{% t "Personel bazında iş yükü" %}</h2>
   <div class="table-wrap plain">
     <table>
-      <thead><tr><th>{% t "Kişi" %}</th><th class="num">{% t "Açık" %}</th><th class="num">{% t "Çözülen" %}</th></tr></thead>
+      <thead><tr><th>{% t "Kişi" %}</th><th class="num">{% t "Üzerindeki açık iş" %}</th><th class="num">{% t "Çözülen" %}</th><th class="num">{% t "Ort. çözüm" %}</th><th class="num">{% t "Tutanak" %}</th></tr></thead>
       <tbody>
         {% for s in r.staff %}
-        <tr><td><span class="person"><span class="avatar">{{ s.name|initials }}</span>{{ s.name }}</span></td><td class="num">{{ s.open }}</td><td class="num">{{ s.resolved }}</td></tr>
+        <tr><td><span class="person"><span class="avatar">{{ s.name|initials }}</span><span>{{ s.name }}{% if s.title %}<br><span class="hint">{{ s.title }}</span>{% endif %}</span></span></td>
+          <td class="num">{% if s.open %}<b>{{ s.open }}</b>{% else %}0{% endif %}</td><td class="num">{{ s.resolved }}</td><td class="num">{{ s.avg|default:"—" }}</td><td class="num">{{ s.reports }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </section>
 {% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <div class="card-head"><h2>{% t "Yapılan işin niteliği" %}</h2><span class="hint">{% t "Bu dönemdeki tutanaklar" %}</span></div>
+    {% if r.by_work_type %}
+    <ul class="hbars">
+      {% for c in r.by_work_type %}
+      <li class="cc-bilgisayar"><span class="tile sm cc-bilgisayar">{% icon "clipboard" 16 %}</span><span class="lbl">{{ c.key|work_label:LANG }}</span>
+        <span class="track"><span class="fill" style="width: {{ c.count|pct:max_work }}%"></span></span><b>{{ c.count }}</b></li>
+      {% endfor %}
+    </ul>
+    <div class="mini-stats">
+      <span>{% icon "moon" 15 %}{% t "Mesai dışı" %}: <b>{{ r.after_hours }}</b></span>
+      <span>{% icon "alert" 15 %}{% t "Kronik / tekrarlayan" %}: <b>{{ r.chronic }}</b></span>
+    </div>
+    {% else %}<p class="hint">{% t "Bu dönemde doldurulmuş tutanak yok." %}</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>{% t "En çok kullanılan malzeme" %}</h2><span class="hint">{% t "Bu dönemdeki tutanaklar" %}</span></div>
+    {% if r.materials %}
+    <div class="table-wrap plain">
+      <table>
+        <thead><tr><th>{% t "Malzeme adı" %}</th><th class="num">{% t "Toplam" %}</th><th class="num">{% t "İş sayısı" %}</th></tr></thead>
+        <tbody>{% for m in r.materials %}<tr><td class="wrap">{{ m.name }}</td><td class="num">{{ m.qty|qty:LANG }} {{ m.unit }}</td><td class="num">{{ m.uses }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="hint">{% t "Bu dönemde malzeme kullanılmamış." %}</p>{% endif %}
+  </section>
+</div>
 {% endif %}
 {% endblock %}

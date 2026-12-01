@@ -7,19 +7,123 @@
   <div class="title-with-tile">
     <span class="tile big cc-{{ t.category }}">{% icon t.category 26 %}</span>
     <div>
-      <span class="code">{{ t.code }} · {{ t.category|category_label:LANG }}</span>
+      <span class="code">{{ t.code }} · {{ t.category|category_label:LANG }} · {{ t.nature|nature_label:LANG }}</span>
       <h1>{{ t.title }}</h1>
     </div>
   </div>
-  <span class="pill big st-{{ t.status }}">{{ t.status|status_label:LANG }}</span>
+  <div class="head-actions">
+    <span class="pill big st-{{ t.status }}">{{ t.status|status_label:LANG }}</span>
+    <a class="btn small" href="{% url 'ticket_pdf' t.id %}" target="_blank" rel="noopener">{% icon "file" 15 %}{% t "İş Talep Formu (PDF)" %}</a>
+  </div>
 </div>
 
 <div class="detail">
   <div class="detail-main">
     <section class="card">
-      <h2>{% t "Açıklama" %}</h2>
+      <h2>{% t "İş talebinin tanımı" %}</h2>
       <p class="desc">{{ t.description }}</p>
     </section>
+
+    {% if is_staff and t.similar %}
+    <section class="card notice warn">
+      <div class="notice-head">{% icon "alert" 18 %}<h2>{% t "Bu yerde tekrarlayan arıza olabilir" %}</h2></div>
+      <p class="card-sub">{% t "Aynı yerde ve aynı türde son 90 günde açılan diğer arızalar:" %}</p>
+      <ul class="mini-list">
+        {% for s in t.similar %}<li><a href="{% url 'ticket' s.id %}">{{ s.code }}</a> · {{ s.title }} <span class="pill st-{{ s.status }}">{{ s.status|status_label:LANG }}</span> <span class="hint">{{ s.created_at|date:"j M Y" }}</span></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if t.report %}
+    {% with r=t.report %}
+    <section class="card report-view">
+      <div class="card-head">
+        <div><h2>{% t "İş yapım tutanağı" %}</h2><p class="card-sub">{% t "{name} tarafından dolduruldu" name=r.by_name %} · {{ r.filled_at|date:"j F Y, H:i" }}</p></div>
+        {% if is_staff %}<a class="btn small" href="{% url 'work_report' t.id %}">{% icon "edit" 15 %}{% t "Düzenle" %}</a>{% endif %}
+      </div>
+      <dl class="facts grid">
+        <div><dt>{% t "İş yapım tarihi" %}</dt><dd>{{ r.done_at|date:"j F Y, H:i" }}{% if r.after_hours %} <span class="tag">{% t "Mesai dışı" %}</span>{% endif %}</dd></div>
+        <div><dt>{% t "Yapılan işin niteliği" %}</dt><dd>{{ r.work_type|work_label:LANG }}{% if r.maint_kind %} · {{ r.maint_kind|maint_label:LANG }}{% endif %}</dd></div>
+        <div><dt>{% t "Kronik / tekrarlayan iş" %}</dt><dd>{% if r.chronic %}<span class="tag warn">{% t "Evet" %}</span>{% else %}{% t "Hayır" %}{% endif %}</dd></div>
+        <div><dt>{% t "İşi yapan personel" %}</dt><dd>{{ r.by_name }}{% if r.by_title %}<br><span class="hint">{{ r.by_title }}</span>{% endif %}</dd></div>
+      </dl>
+      {% if r.chronic and r.chronic_note %}<p class="note-box">{{ r.chronic_note }}</p>{% endif %}
+      <h3>{% t "Yapılan iş" %}</h3>
+      <p class="desc">{{ r.work_done }}</p>
+      {% if r.materials %}
+      <h3>{% t "Kullanılan malzeme" %}</h3>
+      <div class="table-wrap plain bordered">
+        <table>
+          <thead><tr><th class="num">#</th><th>{% t "Malzeme adı" %}</th><th class="num">{% t "Miktar" %}</th><th>{% t "Birim" %}</th></tr></thead>
+          <tbody>{% for m in r.materials %}<tr><td class="num">{{ forloop.counter }}</td><td class="wrap">{{ m.name }}</td><td class="num">{{ m.qty|qty:LANG }}</td><td>{{ m.unit }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+    {% endwith %}
+    {% elif is_staff and t.status != 'cozuldu' %}
+    <section class="card cta">
+      <span class="tile t-done">{% icon "clipboard" 22 %}</span>
+      <div>
+        <h2>{% t "İş bitti mi?" %}</h2>
+        <p class="card-sub">{% t "İş yapım tutanağını doldur: yapılan işi ve kullanılan malzemeyi yaz. Kaydedince arıza çözüldü olarak kapanır." %}</p>
+      </div>
+      <a class="btn primary" href="{% url 'work_report' t.id %}">{% icon "check" 18 %}{% t "Tutanağı doldur ve kapat" %}</a>
+    </section>
+    {% endif %}
+
+    {% if is_staff %}
+    <section class="card stack-sm">
+      <div><h2>{% t "Sorumlu personel" %}</h2>
+        <p class="card-sub">{% if is_manager %}{% t "İşi ekipten birine ata. Uzman olanlar ve en az işi olanlar üstte." %}{% else %}{% t "İşi üzerine alabilir veya bırakabilirsin." %}{% endif %}</p></div>
+      <div class="assignee-row">
+        {% if t.assignee_id %}<span class="person"><span class="avatar">{{ t.assignee_name|initials }}</span>{{ t.assignee_name }}{% if t.assignee_id == me.id %} <span class="tag">{% t "Sen" %}</span>{% endif %}</span>
+        {% else %}<span class="who none">{% t "Henüz kimseye atanmadı" %}</span>{% endif %}
+        <div class="assign">
+          {% if t.assignee_id != me.id %}
+          <form method="post" action="{% url 'ticket_update' t.id %}" data-lock>{% csrf_token %}<input type="hidden" name="assign" value="me"><button class="btn small take" type="submit">{% icon "user" 15 %}{% if t.assignee_id %}{% t "Devral" %}{% else %}{% t "Üzerine al" %}{% endif %}</button></form>
+          {% elif not is_manager %}
+          <form method="post" action="{% url 'ticket_update' t.id %}" data-lock>{% csrf_token %}<input type="hidden" name="assign" value="none"><button class="btn small ghost" type="submit">{% t "Bırak" %}</button></form>
+          {% endif %}
+        </div>
+      </div>
+      {% if is_manager %}
+      <form class="assign-form" method="post" action="{% url 'ticket_update' t.id %}" data-lock>
+        {% csrf_token %}
+        <label for="assign">{% t "Personele ata" %}
+          <select id="assign" name="assign" required>
+            <option value="">{% t "Personel seç" %}</option>
+            {% for s in assign_opts %}<option value="{{ s.id }}" {% if s.current %}disabled{% endif %}>{% if s.expert %}★ {% endif %}{{ s.name }}{% if s.title %} — {{ s.title }}{% endif %} · {% t "{n} açık iş" n=s.open %}{% if s.current %} ({% t "şu an sorumlu" %}){% endif %}</option>{% endfor %}
+            {% if t.assignee_id %}<option value="none">{% t "Atamayı kaldır" %}</option>{% endif %}
+          </select>
+        </label>
+        <label for="assign-note">{% t "Personele not" %} <small>{% t "İsteğe bağlı" %}</small>
+          <input id="assign-note" name="note" maxlength="500" placeholder="{% t 'Örn. Yedek parça depoda, öğleden önce bak.' %}">
+        </label>
+        <button class="btn" type="submit">{% icon "send" 16 %}{% t "Ata" %}</button>
+        <p class="hint">{% t "★ bu arıza türünde uzman. Atanan kişiye panelinde anında bildirim gider." %}</p>
+      </form>
+      {% endif %}
+    </section>
+
+    <form class="card stack" method="post" action="{% url 'ticket_update' t.id %}" data-lock>
+      {% csrf_token %}
+      <div><h2>{% t "Durumu güncelle" %}</h2><p class="card-sub">{% t "Öğrenci yaptığın değişikliği ve notunu kendi sayfasında görür." %}</p></div>
+      <div class="segs">
+        {% for key, label in statuses.items %}
+        {% if key != 'cozuldu' or t.report %}
+        <label class="seg {% if key == 'yeni' %}sc-acil{% elif key == 'islemde' %}sc-orta{% else %}sc-dusuk{% endif %}"><input type="radio" name="status" value="{{ key }}" {% if t.status == key %}checked{% endif %}><span>{{ key|status_label:LANG }}</span></label>
+        {% else %}
+        <a class="seg link sc-dusuk" href="{% url 'work_report' t.id %}"><span>{{ key|status_label:LANG }} <small>{% t "Tutanakla" %}</small></span></a>
+        {% endif %}
+        {% endfor %}
+      </div>
+      <label for="note">{% t "Öğrenciye not" %} <small>{% t "İsteğe bağlı" %}</small>
+        <input id="note" name="note" maxlength="500" placeholder="{% t 'Örn. Teknisyen yolda, 30 dakika içinde orada.' %}">
+      </label>
+      <button class="btn primary" type="submit">{% t "Kaydet" %}</button>
+    </form>
+    {% endif %}
 
     <section class="card">
       <div class="card-head"><h2>{% t "Fotoğraflar" %}</h2><span class="hint">{{ t.photos|length }} / 3</span></div>
@@ -42,34 +146,20 @@
       {% endif %}
     </section>
 
-    {% if is_staff %}
-    <form class="card stack" method="post" action="{% url 'ticket_update' t.id %}" data-lock>
-      {% csrf_token %}
-      <div><h2>{% t "Durumu güncelle" %}</h2><p class="card-sub">{% t "Öğrenci yaptığın değişikliği ve notunu kendi sayfasında görür." %}</p></div>
-      <div class="segs">
-        {% for key, label in statuses.items %}
-        <label class="seg {% if key == 'yeni' %}sc-acil{% elif key == 'islemde' %}sc-orta{% else %}sc-dusuk{% endif %}"><input type="radio" name="status" value="{{ key }}" {% if t.status == key %}checked{% endif %}><span>{{ key|status_label:LANG }}</span></label>
-        {% endfor %}
-      </div>
-      <label for="note">{% t "Öğrenciye not" %} <small>{% t "İsteğe bağlı" %}</small>
-        <input id="note" name="note" maxlength="500" placeholder="{% t 'Örn. Teknisyen yolda, 30 dakika içinde orada.' %}">
-      </label>
-      <button class="btn primary" type="submit">{% t "Kaydet" %}</button>
-    </form>
-    {% endif %}
-
     <section class="card">
       <h2>{% t "Geçmiş" %}</h2>
       <ol class="timeline">
         {% for h in t.history reversed %}
         <li>
-          <span class="dot {% if h.status %}st-{{ h.status }}{% endif %}">{% if h.status == 'cozuldu' %}{% icon "check" 14 %}{% elif h.action == 'assigned' or h.action == 'unassigned' %}{% icon "user" 14 %}{% elif h.action == 'photo' %}{% icon "camera" 14 %}{% elif h.status %}{% icon "clock" 14 %}{% else %}{% icon "message" 14 %}{% endif %}</span>
+          <span class="dot {% if h.status %}st-{{ h.status }}{% endif %}">{% if h.status == 'cozuldu' %}{% icon "check" 14 %}{% elif h.action == 'assigned' or h.action == 'unassigned' %}{% icon "user" 14 %}{% elif h.action == 'photo' %}{% icon "camera" 14 %}{% elif h.action == 'report' %}{% icon "clipboard" 14 %}{% elif h.status %}{% icon "clock" 14 %}{% else %}{% icon "message" 14 %}{% endif %}</span>
           <div>
             <div>
               {% if h.action == 'created' %}<strong>{% t "Arıza bildirildi" %}</strong>
+              {% elif h.action == 'assigned' and h.target_id and h.target_id != h.by_id %}<strong>{% t "{name} adlı personele atadı" name=h.target_name %}</strong>
               {% elif h.action == 'assigned' %}<strong>{% t "Arızayı üzerine aldı" %}</strong>
               {% elif h.action == 'unassigned' %}<strong>{% t "Arızayı bıraktı" %}</strong>
               {% elif h.action == 'photo' %}<strong>{% t "Fotoğraf eklendi." %}</strong>
+              {% elif h.action == 'report' %}<strong>{% t "İş yapım tutanağı dolduruldu" %}</strong>
               {% elif h.status %}<strong>{{ h.status|status_label:LANG }}</strong>{% endif %}
               {% if h.note and h.note != 'Arıza bildirildi' %}{% if h.status or h.action %} · {% endif %}{{ h.note }}{% elif h.note %}<strong>{% t "Arıza bildirildi" %}</strong>{% endif %}
             </div>
@@ -83,12 +173,14 @@
 
   <aside class="card">
     <dl class="facts">
-      <div><dt>{% t "Konum" %}</dt><dd>{{ t.building|building_label:LANG }}{% if t.room %} · {{ t.room }}{% endif %}</dd></div>
+      <div><dt>{% t "İş talep no" %}</dt><dd class="code-lg">{{ t.code }}</dd></div>
+      <div><dt>{% t "İş talep niteliği" %}</dt><dd>{{ t.nature|nature_label:LANG }}</dd></div>
+      <div><dt>{% t "İşin yapılacağı yer" %}</dt><dd>{{ t.building|building_label:LANG }}{% if t.room %} · {{ t.room }}{% endif %}</dd></div>
       <div><dt>{% t "Aciliyet" %}</dt><dd><span class="prio prio-{{ t.priority }}">{{ t.priority|priority_label:LANG }}</span></dd></div>
       <div><dt>{% t "Sorumlu" %}</dt><dd>{% if t.assignee_name %}{{ t.assignee_name }}{% else %}<span class="hint">{% t "Atanmadı" %}</span>{% endif %}</dd></div>
-      <div><dt>{% t "Bildirilme" %}</dt><dd>{{ t.created_at|date:"j F Y, H:i" }}</dd></div>
+      <div><dt>{% t "Talep tarihi" %}</dt><dd>{{ t.created_at|date:"j F Y, H:i" }}</dd></div>
       <div><dt>{% t "Son güncelleme" %}</dt><dd>{% t "{x} önce" x=t.updated_at|timesince %}</dd></div>
-      {% if is_staff %}<div><dt>{% t "Bildiren" %}</dt><dd>{{ t.reporter_name }}<br><span class="hint">{{ t.reporter_email }}</span></dd></div>{% endif %}
+      {% if is_staff or t.reporter_id == me.id %}<div><dt>{% t "Talep eden kişi / birim" %}</dt><dd>{{ t.reporter_name }}{% if t.requester_unit %}<br><span class="hint">{{ t.requester_unit }}</span>{% endif %}{% if is_staff %}<br><span class="hint">{{ t.reporter_email }}</span>{% endif %}</dd></div>{% endif %}
     </dl>
   </aside>
 </div>
