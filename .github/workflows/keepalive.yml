@@ -1,0 +1,24 @@
+# Render'ın ücretsiz planında servisler 15 dakika istek gelmezse uyur ve ilk açılış 30-60 sn sürer.
+# Kampüsün yoğun olduğu saatlerde (hafta içi 08:00-20:00, Türkiye saati) 5 dakikada bir istek atıp
+# siteyi uyanık tutar. Saatler bilerek sınırlı: iki servis 7/24 açık kalırsa aylık 750 saatlik
+# ücretsiz kota (31 gün x 24 saat x 2 servis = 1488 saat) ay ortasında biter ve site kapanır.
+name: Siteyi uyanık tut
+
+on:
+  schedule:
+    - cron: "*/5 5-16 * * 1-5" # UTC 05:00-16:55 = TR 08:00-19:55, Pazartesi-Cuma
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Arayüz ve API'ye istek at
+        run: |
+          for url in https://unitech-web.onrender.com/giris/ https://unitech-api.onrender.com/api/health; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 --retry 2 --retry-delay 5 "$url" || true)
+            echo "$url -> $code"
+          done
