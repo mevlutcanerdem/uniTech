@@ -34,6 +34,20 @@
     </section>
     {% endif %}
 
+    {% if t.report and t.status == 'cozuldu' and is_staff %}
+    <section class="card cta form-ready">
+      <span class="tile cc-iklim">{% icon "file" 22 %}</span>
+      <div>
+        <h2>{% t "Resmî iş talep formu hazır" %}</h2>
+        <p class="card-sub">{% t "AGÜ.502.08.FRM.02 formu talep, iş yapım tutanağı ve malzeme bilgileriyle doldu. Yazdırıp birim amirine imzalatabilir veya Yapı İşleri'ne gönderebilirsin." %}</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn primary" href="{% url 'ticket_pdf' t.id %}?download=1">{% icon "file" 18 %}{% t "PDF indir" %}</a>
+        <a class="btn small" href="{% url 'ticket_pdf' t.id %}" target="_blank" rel="noopener">{% t "Görüntüle" %}</a>
+      </div>
+    </section>
+    {% endif %}
+
     {% if t.report %}
     {% with r=t.report %}
     <section class="card report-view">

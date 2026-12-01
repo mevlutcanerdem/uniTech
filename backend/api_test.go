@@ -768,6 +768,7 @@ func TestWorkReport(t *testing.T) {
 			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "  "},
 			{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x", "materials": []map[string]any{{"name": "Kablo", "qty": 0, "unit": "m"}}},
 		}
+		bad = append(bad, map[string]any{"done_at": now.Format("2006-01-02T15:04"), "work_type": "ariza", "work_done": "x", "nature": "boyama"})
 		for i, b := range bad {
 			if c := e.call(t, "PUT", path, adm.Token, b, nil); c != 400 {
 				t.Errorf("hatalı tutanak %d kabul edildi: %d", i, c)
@@ -780,6 +781,9 @@ func TestWorkReport(t *testing.T) {
 			"chronic": true, "chronic_note": "Üçüncü kez", "materials": []map[string]any{
 				{"name": "Kablo NYM 3x2,5", "qty": 12.5, "unit": "metre"}, {"name": "", "qty": 0, "unit": ""}, {"name": "Priz", "qty": 1, "unit": "adet"}},
 			"note": "Kontrol edildi"})
+		if got.Nature != "montaj" {
+			t.Errorf("nitelik değişmemeliydi: %q", got.Nature)
+		}
 		r := got.Report
 		if got.Status != StatusDone || r == nil || r.WorkType != "bakim" || r.MaintKind != "duzeltici" || !r.AfterHours || !r.Chronic ||
 			len(r.Materials) != 2 || r.Materials[0].Qty != 12.5 || r.ByID != adm.User.ID || got.AssigneeID != adm.User.ID {
@@ -803,8 +807,8 @@ func TestWorkReport(t *testing.T) {
 		if c := e.call(t, "PATCH", "/api/tickets/"+itoa(tk.ID), adm.Token, map[string]string{"status": "cozuldu"}, nil); c != 200 {
 			t.Errorf("tutanaklı iş kapanmadı: %d", c)
 		}
-		got = e.report(t, adm.Token, tk.ID, map[string]any{"work_done": "Düzeltildi", "chronic": false, "chronic_note": "silinmeli"})
-		if got.Report.WorkDone != "Düzeltildi" || got.Report.ChronicNote != "" || got.Status != StatusDone {
+		got = e.report(t, adm.Token, tk.ID, map[string]any{"work_done": "Düzeltildi", "chronic": false, "chronic_note": "silinmeli", "nature": "onleyici"})
+		if got.Report.WorkDone != "Düzeltildi" || got.Report.ChronicNote != "" || got.Status != StatusDone || got.Nature != "onleyici" {
 			t.Errorf("tutanak düzeltme: %+v", got.Report)
 		}
 		var rep Report

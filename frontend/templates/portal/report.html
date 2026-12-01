@@ -27,14 +27,6 @@
         {% endfor %}
       </div>
     </fieldset>
-    <fieldset>
-      <legend>{% t "İş talep niteliği" %}</legend>
-      <div class="segs four">
-        {% for key, label in natures.items %}
-        <label class="seg sc-nature"><input type="radio" name="nature" value="{{ key }}" {% if form.nature == key %}checked{% endif %}><span>{{ key|nature_label:LANG }}</span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
     <div class="row">
       <label for="building">{% t "Bina" %}
         <select id="building" name="building" required>
@@ -70,8 +62,8 @@
       <div class="thumbs" id="photo-preview"></div>
       <p class="err" id="photo-error" hidden></p>
     </div>
-    <label for="requester_unit">{% t "Birimin / unvanın" %} <small>{% t "Resmî iş talep formunda “talep eden kişi/birim” olarak yazılır" %}</small>
-      <input id="requester_unit" name="requester_unit" maxlength="80" value="{{ form.requester_unit }}" required placeholder="{% t 'Örn. Bilgisayar Mühendisliği öğrencisi' %}" autocomplete="organization-title">
+    <label for="requester_unit">{% t "Bölümün / birimin" %} <small>{% t "İsteğe bağlı" %}</small>
+      <input id="requester_unit" name="requester_unit" maxlength="80" value="{{ form.requester_unit }}" placeholder="{% t 'Örn. Bilgisayar Mühendisliği' %}" autocomplete="organization-title">
     </label>
     {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
     <button class="btn primary" type="submit">{% icon "send" 18 %}{% t "Teknik ekibe gönder" %}</button>

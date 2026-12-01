@@ -432,8 +432,8 @@ func (s *PGStore) UpdateTicket(ctx context.Context, id int, by User, u TicketUpd
 		if t.AssigneeID != 0 {
 			assignee = &t.AssigneeID
 		}
-		if _, err := tx.Exec(ctx, `UPDATE tickets SET status = $2, assignee_id = $3, updated_at = $4, resolved_at = $5, report = $6
-			WHERE id = $1`, id, t.Status, assignee, t.UpdatedAt, t.ResolvedAt, t.Report); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET status = $2, assignee_id = $3, updated_at = $4, resolved_at = $5, report = $6,
+			nature = $7 WHERE id = $1`, id, t.Status, assignee, t.UpdatedAt, t.ResolvedAt, t.Report, t.Nature); err != nil {
 			return err
 		}
 		for _, h := range add {

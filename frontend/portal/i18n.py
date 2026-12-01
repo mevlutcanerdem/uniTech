@@ -499,3 +499,16 @@ FIELDS_EN.update({
     "yapılan işin niteliği": "type of work", "bakım türü": "maintenance type", "kronik iş açıklaması": "recurring job explanation",
     "yapılan iş": "work done", "malzeme listesi (en fazla 30 satır)": "materials (max 30 rows)", "malzeme satırı": "material row",
 })
+
+EN.update({
+    "Bölümün / birimin": "Your department / unit",
+    "Örn. Bilgisayar Mühendisliği": "E.g. Computer Engineering",
+    "Formun talep bölümüne yazılır": "Written to the request section of the form",
+    "İş yapım tutanağı kaydedildi, {code} kapatıldı. Resmî iş talep formu hazır.": "Work record saved, {code} closed. The official work request form is ready.",
+    "Resmî iş talep formu hazır": "Official work request form is ready",
+    "AGÜ.502.08.FRM.02 formu talep, iş yapım tutanağı ve malzeme bilgileriyle doldu. Yazdırıp birim amirine imzalatabilir veya Yapı İşleri'ne gönderebilirsin.":
+        "Form AGÜ.502.08.FRM.02 is filled in with the request, work record and materials. Print it for the unit supervisor's signature or send it to Construction & Technical Works.",
+    "PDF indir": "Download PDF",
+    "Görüntüle": "View",
+    "Form (PDF)": "Form (PDF)",
+})

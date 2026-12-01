@@ -289,17 +289,17 @@ def _report_failures(request, reasons):
 
 @verified_required
 def report(request):
-    form = {"category": "", "nature": "ariza", "building": "", "room": "", "title": "", "description": "",
+    # Öğrenci için sade form: iş talep niteliğini (arıza/montaj…) teknik ekip tutanakta belirler.
+    form = {"category": "", "building": "", "room": "", "title": "", "description": "",
             "priority": "orta", "requester_unit": request.session.get("unit", "")}
     error = None
     if request.method == "POST":
         form = {k: request.POST.get(k, "").strip() for k in form}
         files, skipped = _photo_files(request)
         try:
-            if not form["requester_unit"]:
-                raise api.ApiError(400, _(request, "Birimini veya unvanını yaz (örn. Bilgisayar Müh. öğrencisi)."))
             t = api.call(request, "POST", "/api/tickets", json=form)
-            request.session["unit"] = form["requester_unit"]  # bir dahaki bildirimde hazır gelsin
+            if form["requester_unit"]:
+                request.session["unit"] = form["requester_unit"]  # bir dahaki bildirimde hazır gelsin
             messages.success(request, _(request, "Bildirimin teknik ekibe iletildi. Takip numaran: {code}", code=t["code"]))
             _report_failures(request, skipped + _upload_photos(request, t["id"], files))
             return redirect("ticket", ticket_id=t["id"])
@@ -307,7 +307,6 @@ def report(request):
             error = e.message
     return render(request, "portal/report.html", {
         "form": form, "error": error, "categories": CATEGORIES, "priorities": PRIORITIES, "buildings": BUILDINGS,
-        "natures": NATURES,
     })
 
 
@@ -412,6 +411,7 @@ def _report_form(post):
         "work_done": post.get("work_done", "").strip(),
         "materials": mats,
         "note": post.get("note", "").strip(),
+        "nature": post.get("nature", ""),
     }
 
 
@@ -433,7 +433,7 @@ def work_report(request, ticket_id):
         try:
             payload = dict(body, materials=[{k: m[k] for k in ("name", "qty", "unit")} for m in body["materials"]])
             api.call(request, "PUT", f"/api/tickets/{ticket_id}/report", json=payload)
-            messages.success(request, _(request, "İş yapım tutanağı kaydedildi, {code} kapatıldı.", code=t["code"]))
+            messages.success(request, _(request, "İş yapım tutanağı kaydedildi, {code} kapatıldı. Resmî iş talep formu hazır.", code=t["code"]))
             return redirect("ticket", ticket_id=ticket_id)
         except api.ApiError as e:
             error = e.message
@@ -450,6 +450,7 @@ def work_report(request, ticket_id):
             "work_done": rep.get("work_done", ""),
             "materials": rep.get("materials") or [],
             "note": "",
+            "nature": t.get("nature") or "ariza",
         }
         if not rep and t.get("similar"):
             codes = ", ".join(x["code"] for x in t["similar"][:3])
@@ -459,7 +460,7 @@ def work_report(request, ticket_id):
     rows = list(form["materials"]) + [{}] * max(3, 5 - len(form["materials"]))
     return render(request, "portal/work_report.html", {
         "t": t, "form": form, "error": error, "rows": rows[:MAX_MATERIALS], "work_types": WORK_TYPES,
-        "maint_kinds": MAINT_KINDS, "units": MATERIAL_UNITS, "editing": bool(rep), "max_materials": MAX_MATERIALS,
+        "maint_kinds": MAINT_KINDS, "natures": NATURES, "units": MATERIAL_UNITS, "editing": bool(rep), "max_materials": MAX_MATERIALS,
     })
 
 

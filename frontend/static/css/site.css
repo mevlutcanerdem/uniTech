@@ -505,3 +505,8 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
 .mini-stats span { display: inline-flex; gap: 6px; align-items: center; }
 .mini-stats b { color: var(--ink); }
 .toast.important { background: linear-gradient(135deg, #1d4ed8, var(--navy)); box-shadow: 0 10px 40px rgba(29,78,216,.45); }
+.form-ready { border-color: color-mix(in srgb, var(--c-iklim) 30%, var(--line)); background: linear-gradient(90deg, color-mix(in srgb, var(--c-iklim) 6%, var(--surface)), var(--surface)); }
+.form-ready .btn.primary { background: linear-gradient(180deg, #e0444a, #c62f35); box-shadow: 0 6px 16px rgba(210,35,42,.28); }
+.cta-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+@media (max-width: 640px) { .cta-actions { grid-column: 1 / -1; flex-direction: row; } .cta-actions .btn { flex: 1; } }
+a.tag:hover { text-decoration: none; filter: brightness(.95); }

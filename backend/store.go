@@ -82,6 +82,12 @@ func applyUpdate(t *Ticket, by User, u TicketUpdate, now time.Time) ([]HistoryEn
 			entry(HistoryEntry{Action: "unassigned"})
 		}
 	}
+	if u.Nature != "" && u.Nature != t.Nature {
+		t.Nature = u.Nature
+		if len(add) == 0 && u.Report == nil && u.Status == "" && u.Note == "" {
+			t.UpdatedAt = now
+		}
+	}
 	if u.Report != nil {
 		r := *u.Report
 		t.Report = &r

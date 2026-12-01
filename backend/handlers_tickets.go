@@ -250,6 +250,7 @@ func (a *App) saveReport(w http.ResponseWriter, r *http.Request) {
 		WorkDone    string     `json:"work_done"`
 		Materials   []Material `json:"materials"`
 		Note        string     `json:"note"`
+		Nature      string     `json:"nature"` // iş talep niteliği; öğrenci seçmez, ekip belirler
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -260,6 +261,9 @@ func (a *App) saveReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep, errs := validateReport(in.DoneAt, in.WorkType, in.MaintKind, in.ChronicNote, in.WorkDone, in.Materials, t.CreatedAt, time.Now())
+	if _, ok := Natures[in.Nature]; in.Nature != "" && !ok {
+		errs = append(errs, "iş talep niteliği")
+	}
 	if len(errs) > 0 {
 		writeErr(w, 400, "eksik veya hatalı alan: "+strings.Join(errs, ", "), "invalid")
 		return
@@ -275,7 +279,7 @@ func (a *App) saveReport(w http.ResponseWriter, r *http.Request) {
 		rep.ChronicNote = ""
 	}
 	rep.ByID, rep.ByName, rep.ByTitle, rep.FilledAt = me.ID, me.Name, me.Title, time.Now().UTC()
-	a.applyTicketUpdate(w, r, id, TicketUpdate{Report: &rep, Note: note})
+	a.applyTicketUpdate(w, r, id, TicketUpdate{Report: &rep, Note: note, Nature: in.Nature})
 }
 
 // validateReport tutanak alanlarını denetler; hatalı alanların adlarını döner.

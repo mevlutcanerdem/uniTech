@@ -187,6 +187,8 @@ type TicketUpdate struct {
 	Assignee User
 	// Report doluysa tutanak kaydedilir ve arıza çözüldü olarak kapanır.
 	Report *WorkReport
+	// Nature boş değilse iş talep niteliği düzeltilir (ekip tutanakta belirler).
+	Nature string
 }
 
 // AuthCode e-posta doğrulama veya şifre sıfırlama için gönderilen tek kullanımlık kod.

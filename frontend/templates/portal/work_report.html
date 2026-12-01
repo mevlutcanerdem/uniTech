@@ -27,6 +27,15 @@
 
 <form class="card elevated stack" method="post" novalidate data-lock>
   {% csrf_token %}
+  <fieldset>
+    <legend>{% t "İş talep niteliği" %} <small class="hint">{% t "Formun talep bölümüne yazılır" %}</small></legend>
+    <div class="segs four">
+      {% for key, label in natures.items %}
+      <label class="seg sc-nature"><input type="radio" name="nature" value="{{ key }}" {% if form.nature == key %}checked{% endif %}><span>{{ key|nature_label:LANG }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
   <div class="row">
     <label for="done_at">{% t "İş yapım tarihi ve saati" %}
       <input id="done_at" name="done_at" type="datetime-local" value="{{ form.done_at }}" required>
