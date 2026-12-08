@@ -259,10 +259,6 @@ func (a *App) Routes() http.Handler {
 
 // health dışarıya sadece "ayakta" bilgisini verir; altyapı ayrıntısı (depo, e-posta servisi) sızdırılmaz.
 func (a *App) health(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("ipdiag") == "1" { // geçici: Cloudflare/Render IP başlıklarını doğrulamak için
-		slog.Info("ip tanısı", "cf", r.Header.Get("CF-Connecting-IP"), "true", r.Header.Get("True-Client-IP"),
-			"xff", r.Header.Get("X-Forwarded-For"), "secilen", a.clientIP(r))
-	}
 	writeJSON(w, 200, map[string]string{"status": "ok", "version": a.version})
 }
 
