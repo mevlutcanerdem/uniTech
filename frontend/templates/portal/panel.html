@@ -33,7 +33,7 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
   window.UNITECH = {
-    streamUrl: "{{ API_PUBLIC_URL|escapejs }}/api/events?token={{ stream_token|urlencode|escapejs }}",
+    streamUrl: "{{ API_PUBLIC_URL|escapejs }}/api/events?ticket={{ stream_ticket|urlencode|escapejs }}",
     listUrl: "{% url 'panel_list' %}",
     meId: {{ me.id|default:0 }},
     text: {

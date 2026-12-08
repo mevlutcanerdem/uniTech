@@ -140,7 +140,7 @@ func (e *env) call(t *testing.T, method, path, token string, body any, out any) 
 func (e *env) register(t *testing.T, email string) authResp {
 	t.Helper()
 	var r authResp
-	if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Test Kişi", "email": email, "password": "gizlisifre"}, &r); c != 201 {
+	if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Test Kişi", "email": email, "password": "gizliSifre42"}, &r); c != 201 {
 		t.Fatalf("kayıt %s: %d", email, c)
 	}
 	return r
@@ -181,7 +181,7 @@ func (e *env) report(t *testing.T, tok string, id int, fields map[string]any) Ti
 func TestEmailDomainAndLogin(t *testing.T) {
 	forEachStore(t, false, func(t *testing.T, e *env) {
 		for _, m := range []string{"x@gmail.com", "x@agu.edu.tr.evil.com", "x@sub.agu.edu.tr", "bozuk"} {
-			if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "A", "email": m, "password": "gizlisifre"}, nil); c != 400 {
+			if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "A", "email": m, "password": "gizliSifre42"}, nil); c != 400 {
 				t.Errorf("%s kabul edilmemeliydi, kod %d", m, c)
 			}
 		}
@@ -189,17 +189,17 @@ func TestEmailDomainAndLogin(t *testing.T) {
 		if !r.User.Verified || r.VerificationRequired {
 			t.Errorf("e-posta kapalıyken hesap doğrulanmış olmalı: %+v", r)
 		}
-		if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "A", "email": "ogrenci@agu.edu.tr", "password": "gizlisifre"}, nil); c != 409 {
+		if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "A", "email": "ogrenci@agu.edu.tr", "password": "gizliSifre42"}, nil); c != 409 {
 			t.Errorf("aynı e-posta: %d", c)
 		}
 		var lr authResp
-		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "ogrenci@agu.edu.tr", "password": "gizlisifre"}, &lr); c != 200 || lr.Token == "" {
+		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "ogrenci@agu.edu.tr", "password": "gizliSifre42"}, &lr); c != 200 || lr.Token == "" {
 			t.Errorf("giriş: %d", c)
 		}
 		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "ogrenci@agu.edu.tr", "password": "yanlis"}, nil); c != 401 {
 			t.Errorf("yanlış şifre: %d", c)
 		}
-		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "yok@agu.edu.tr", "password": "gizlisifre"}, nil); c != 401 {
+		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "yok@agu.edu.tr", "password": "gizliSifre42"}, nil); c != 401 {
 			t.Errorf("olmayan hesap: %d", c)
 		}
 	})
@@ -271,7 +271,7 @@ func TestTicketFlow(t *testing.T) {
 func TestTicketsAreAnonymous(t *testing.T) {
 	forEachStore(t, false, func(t *testing.T, e *env) {
 		var r authResp
-		e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Mevlüt Can Erdem", "email": "mevlut.erdem@agu.edu.tr", "password": "gizlisifre"}, &r)
+		e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Mevlüt Can Erdem", "email": "mevlut.erdem@agu.edu.tr", "password": "gizliSifre42"}, &r)
 		adm := e.register(t, "admin@agu.edu.tr")
 		e.ticket(t, r.Token, nil)
 		var list []Ticket
@@ -425,7 +425,7 @@ func TestPasswordReset(t *testing.T) {
 			t.Errorf("e-postada giriş bağlantısı yok: %q", body)
 		}
 		// Başkası "şifremi unuttum" dese de eski şifre çalışmaya devam eder.
-		if c, ar := login("gizlisifre"); c != 200 || ar.MustChangePassword {
+		if c, ar := login("gizliSifre42"); c != 200 || ar.MustChangePassword {
 			t.Fatalf("eski şifre: %d %+v", c, ar)
 		}
 		if c, _ := login("Yanlis12345"); c != 401 {
@@ -456,7 +456,7 @@ func TestPasswordReset(t *testing.T) {
 		if c := e.call(t, "POST", "/api/auth/password", nr.Token, map[string]string{"new": "baskasifre1", "change_token": ar.ChangeToken}, nil); c != 400 {
 			t.Errorf("izin şifre değişince geçersizleşmeliydi: %d", c)
 		}
-		if c, _ := login("gizlisifre"); c != 401 {
+		if c, _ := login("gizliSifre42"); c != 401 {
 			t.Errorf("eski şifre hâlâ çalışıyor: %d", c)
 		}
 		if c, _ := login("yenisifre123"); c != 200 {
@@ -471,11 +471,11 @@ func TestChangePassword(t *testing.T) {
 		if c := e.call(t, "POST", "/api/auth/password", r.Token, map[string]string{"current": "yanlis1234", "new": "yenisifre123"}, nil); c != 400 {
 			t.Errorf("yanlış mevcut şifre: %d", c)
 		}
-		if c := e.call(t, "POST", "/api/auth/password", "", map[string]string{"current": "gizlisifre", "new": "yenisifre123"}, nil); c != 401 {
+		if c := e.call(t, "POST", "/api/auth/password", "", map[string]string{"current": "gizliSifre42", "new": "yenisifre123"}, nil); c != 401 {
 			t.Errorf("oturumsuz şifre değişti: %d", c)
 		}
 		var nr authResp
-		if c := e.call(t, "POST", "/api/auth/password", r.Token, map[string]string{"current": "gizlisifre", "new": "yenisifre123"}, &nr); c != 200 {
+		if c := e.call(t, "POST", "/api/auth/password", r.Token, map[string]string{"current": "gizliSifre42", "new": "yenisifre123"}, &nr); c != 200 {
 			t.Fatalf("şifre değiştirme: %d", c)
 		}
 		if nr.User.Verified {
@@ -616,7 +616,7 @@ func TestRateLimits(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "hizli@agu.edu.tr", "password": "yanlis"}, nil)
 	}
-	if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "hizli@agu.edu.tr", "password": "gizlisifre"}, nil); c != 429 {
+	if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "hizli@agu.edu.tr", "password": "gizliSifre42"}, nil); c != 429 {
 		t.Errorf("hatalı denemelerden sonra kilitlenmeli: %d", c)
 	}
 }
@@ -624,12 +624,27 @@ func TestRateLimits(t *testing.T) {
 func TestHealthAndEvents(t *testing.T) {
 	e := newEnv(t, func() Store { s, _ := NewMemStore(""); return s }(), false)
 	var h map[string]string
-	if c := e.call(t, "GET", "/api/health", "", nil, &h); c != 200 || h["storage"] != "memory" || h["mail"] != "off" {
-		t.Fatalf("health: %d %v", c, h)
+	if c := e.call(t, "GET", "/api/health", "", nil, &h); c != 200 || h["status"] != "ok" || h["storage"] != "" || h["mail"] != "" {
+		t.Fatalf("health altyapı bilgisi sızdırmamalı: %d %v", c, h)
 	}
 	adm := e.register(t, "admin@agu.edu.tr")
 	stu := e.register(t, "ogr@agu.edu.tr")
-	res, err := http.Get(e.srv.URL + "/api/events?token=" + adm.Token)
+	// Asıl oturum anahtarı adreste kabul edilmez; sadece canlı akış bileti geçer.
+	if r0, err := http.Get(e.srv.URL + "/api/events?token=" + adm.Token); err != nil || r0.StatusCode != 401 {
+		t.Fatalf("oturum anahtarı adreste kabul edildi: %v", r0.StatusCode)
+	}
+	if c := e.call(t, "POST", "/api/events/ticket", stu.Token, map[string]string{}, nil); c != 403 {
+		t.Errorf("öğrenci akış bileti aldı: %d", c)
+	}
+	var tk map[string]string
+	if c := e.call(t, "POST", "/api/events/ticket", adm.Token, map[string]string{}, &tk); c != 200 || tk["ticket"] == "" {
+		t.Fatalf("akış bileti: %d", c)
+	}
+	// Bilet başka bir uç noktada oturum yerine geçmez.
+	if c := e.call(t, "GET", "/api/me", tk["ticket"], nil, nil); c != 401 {
+		t.Errorf("akış bileti oturum gibi kullanıldı: %d", c)
+	}
+	res, err := http.Get(e.srv.URL + "/api/events?ticket=" + tk["ticket"])
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("akış: %v", err)
 	}
@@ -758,7 +773,7 @@ func TestAdminPromotedOnLogin(t *testing.T) {
 			}
 			e.app.adminEmails["sonradan@agu.edu.tr"] = true
 			var lr authResp
-			e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "sonradan@agu.edu.tr", "password": "gizlisifre"}, &lr)
+			e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "sonradan@agu.edu.tr", "password": "gizliSifre42"}, &lr)
 			if lr.User.Role != RoleAdmin {
 				t.Fatalf("girişte yönetici olmadı: %s", lr.User.Role)
 			}
@@ -961,7 +976,7 @@ func TestAssignToStaff(t *testing.T) {
 func TestNamesOnOfficialForm(t *testing.T) {
 	forEachStore(t, false, func(t *testing.T, e *env) {
 		var r authResp
-		e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Mevlüt Can Erdem", "email": "mevlut.erdem@agu.edu.tr", "password": "gizlisifre"}, &r)
+		e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "Mevlüt Can Erdem", "email": "mevlut.erdem@agu.edu.tr", "password": "gizliSifre42"}, &r)
 		adm := e.register(t, "admin@agu.edu.tr")
 		ekip := e.register(t, "ekip@agu.edu.tr")
 		e.call(t, "PATCH", "/api/users/"+itoa(ekip.User.ID), adm.Token, map[string]string{"role": "staff"}, nil)
@@ -1023,5 +1038,42 @@ func waitEvent(t *testing.T, ch chan []byte) Event {
 	case <-time.After(2 * time.Second):
 		t.Fatal("olay gelmedi")
 		return Event{}
+	}
+}
+
+func TestPasswordPolicy(t *testing.T) {
+	cases := map[string]bool{
+		"kisa1": false, "sadeceharf": false, "12345678901": false, "Password123": false, "galatasaray1905": false,
+		"zeynep2026x": false, "Yilmaz.4567": false, "Kampus!Wifi9": true, "mavi-kalem-42": true,
+	}
+	for pw, ok := range cases {
+		if got := weakPassword(pw, "zeynep.yilmaz@agu.edu.tr", "Zeynep Yılmaz") == ""; got != ok {
+			t.Errorf("%q: kabul=%v, beklenen %v", pw, got, ok)
+		}
+	}
+	e := newEnv(t, func() Store { s, _ := NewMemStore(""); return s }(), false)
+	if c := e.call(t, "POST", "/api/auth/register", "", map[string]string{"name": "A B", "email": "ab@agu.edu.tr", "password": "password123"}, nil); c != 400 {
+		t.Errorf("yaygın şifreyle kayıt: %d", c)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	a := &App{internalKey: "k"}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("X-Forwarded-For", "6.6.6.6, 1.2.3.4")
+	if ip := a.clientIP(r); ip != "1.2.3.4" {
+		t.Errorf("uydurulmuş X-Forwarded-For kullanıldı: %s", ip)
+	}
+	r.Header.Set("CF-Connecting-IP", "9.9.9.9")
+	if ip := a.clientIP(r); ip != "9.9.9.9" {
+		t.Errorf("Cloudflare adresi kullanılmadı: %s", ip)
+	}
+	r.Header.Set("X-Client-IP", "7.7.7.7")
+	if ip := a.clientIP(r); ip != "9.9.9.9" {
+		t.Errorf("anahtarsız X-Client-IP kabul edildi: %s", ip)
+	}
+	r.Header.Set("X-Internal-Key", "k")
+	if ip := a.clientIP(r); ip != "7.7.7.7" {
+		t.Errorf("Django'nun ilettiği adres kullanılmadı: %s", ip)
 	}
 }

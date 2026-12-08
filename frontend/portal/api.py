@@ -45,9 +45,14 @@ def _sentence(msg):
 
 
 def client_ip(request):
-    """Render'ın eklediği X-Forwarded-For'un ilk değeri, yoksa doğrudan bağlantı adresi."""
+    """Öğrencinin gerçek adresi. Render, Cloudflare'in arkasında: CF-Connecting-IP'yi Cloudflare kendisi
+    yazar ve istemcinin gönderdiğini ezer. X-Forwarded-For'un ilk değeri istemci tarafından uydurulabildiği
+    için (Render sadece sona ekler) en sondaki değer kullanılır."""
+    cf = request.META.get("HTTP_CF_CONNECTING_IP", "").strip()
+    if cf:
+        return cf
     fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    return fwd.split(",")[0].strip() if fwd else request.META.get("REMOTE_ADDR", "")
+    return fwd.split(",")[-1].strip() if fwd else request.META.get("REMOTE_ADDR", "")
 
 
 def _headers(request, auth):

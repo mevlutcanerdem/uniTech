@@ -7,7 +7,8 @@ from django.utils.csp import CSP
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-degistir")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+# Güvenli varsayılan: açıkça DJANGO_DEBUG=1 denmedikçe hata ayıklama kapalı (canlıda hata ayrıntısı sızmaz).
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
@@ -35,6 +36,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "portal.security.SecurityHeadersMiddleware",
 ]
 
 ROOT_URLCONF = "unitech_web.urls"
@@ -65,6 +67,11 @@ SESSION_COOKIE_AGE = 7 * 24 * 3600
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = True  # sayfadaki betikler CSRF çerezini okumaz; formlardaki gizli alan kullanılır
+if not DEBUG:
+    # __Host- öneki: çerez sadece bu alan adına, HTTPS ile ve tüm site için gönderilir; alt alan adları ezemez.
+    SESSION_COOKIE_NAME = "__Host-oturum"
+    CSRF_COOKIE_NAME = "__Host-csrf"
 MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 
 # Fotoğraflar: en fazla 3 x 8 MB.

@@ -533,6 +533,7 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.Role != nil && *in.Role != u.Role {
+		slog.Warn("güvenlik: rol değişti", "yapan", userFrom(r).Email, "kisi", u.Email, "eski", u.Role, "yeni", *in.Role)
 		if u, err = a.store.SetRole(r.Context(), id, *in.Role); err != nil {
 			writeErr(w, 500, "kaydedilemedi")
 			return

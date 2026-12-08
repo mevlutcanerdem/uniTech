@@ -558,7 +558,11 @@ def panel(request):
     except api.ApiError as e:
         messages.error(request, e.message)
         ctx = {"filters": {}, "tickets": [], "stats": {}, "categories": CATEGORIES, "statuses": STATUSES}
-    ctx["stream_token"] = request.session.get("token")
+    # Canlı akış için sadece o işe yetkili, kısa ömürlü bilet; asıl oturum anahtarı sayfaya hiç yazılmaz.
+    try:
+        ctx["stream_ticket"] = api.call(request, "POST", "/api/events/ticket", json={})["ticket"]
+    except api.ApiError:
+        ctx["stream_ticket"] = ""
     ctx["tabs"] = [
         ("", _(request, "Tümü"), _tab_url(request, "")),
         ("me", _(request, "Bana atananlar"), _tab_url(request, "me")),

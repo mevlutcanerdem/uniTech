@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -81,16 +82,23 @@ func lang(r *http.Request) string {
 	return "tr"
 }
 
-// clientIP gerçek istemci adresi. Django'dan gelen isteklerde (paylaşılan anahtarla) X-Client-IP,
-// diğerlerinde Render'ın eklediği X-Forwarded-For'un ilk değeri kullanılır.
+// clientIP gerçek istemci adresi; hız sınırları buna göre uygulanır.
+//   - Django'dan gelen isteklerde (paylaşılan anahtarla) X-Client-IP.
+//   - Render, Cloudflare'in arkasındadır: CF-Connecting-IP'yi Cloudflare her istekte kendisi yazar,
+//     istemcinin gönderdiği değer ezilir. X-Forwarded-For'un ilk değeri ise istemci tarafından
+//     uydurulabilir (Render sadece sona ekler); bu yüzden en sondaki değer kullanılır.
 func (a *App) clientIP(r *http.Request) string {
-	if a.internalKey != "" && r.Header.Get("X-Internal-Key") == a.internalKey {
+	if a.internalKey != "" && hmacEqual(r.Header.Get("X-Internal-Key"), a.internalKey) {
 		if ip := strings.TrimSpace(r.Header.Get("X-Client-IP")); ip != "" {
 			return ip
 		}
 	}
+	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
+		return ip
+	}
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return strings.TrimSpace(strings.Split(xff, ",")[0])
+		parts := strings.Split(xff, ",")
+		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -123,6 +131,12 @@ func withMiddleware(h http.Handler) http.Handler {
 		hd.Set("X-Frame-Options", "DENY")
 		hd.Set("Referrer-Policy", "no-referrer")
 		hd.Set("Cache-Control", "no-store")
+		hd.Set("Strict-Transport-Security", "max-age=31536000")
+		hd.Set("Cross-Origin-Resource-Policy", "same-site")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			// API sadece JSON, fotoğraf ve olay akışı döner; tarayıcıda hiçbir şey çalıştırılmasın.
+			hd.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
 		defer func() {
 			if v := recover(); v != nil {
 				slog.Error("panic", "path", r.URL.Path, "err", v, "stack", string(debug.Stack()))
@@ -138,11 +152,16 @@ func withMiddleware(h http.Handler) http.Handler {
 
 func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || tok == "" {
-			tok = r.URL.Query().Get("token") // EventSource başlık gönderemez
+		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		var uid, ver int
+		var err error
+		if tok == "" && r.URL.Path == "/api/events" {
+			// EventSource başlık gönderemez: sadece canlı akış için verilen kısa ömürlü, yetkisi
+			// sınırlı bilet adreste taşınır. Asıl oturum anahtarı hiçbir zaman adrese yazılmaz.
+			uid, ver, err = a.tokens.VerifyScoped("sse", r.URL.Query().Get("ticket"))
+		} else {
+			uid, ver, err = a.tokens.Verify(tok)
 		}
-		uid, ver, err := a.tokens.Verify(tok)
 		if err != nil {
 			writeErr(w, http.StatusUnauthorized, err.Error(), "unauthorized")
 			return
@@ -229,6 +248,7 @@ func (a *App) Routes() http.Handler {
 	m.HandleFunc("GET /api/stats", a.staff(a.stats))
 	m.HandleFunc("GET /api/reports", a.staff(a.reports))
 	m.HandleFunc("GET /api/events", a.cors(a.staff(a.hub.ServeSSE)))
+	m.HandleFunc("POST /api/events/ticket", a.staff(a.eventTicket))
 
 	m.HandleFunc("GET /api/users", a.admin(a.listUsers))
 	m.HandleFunc("PATCH /api/users/{id}", a.admin(a.updateUser))
@@ -237,13 +257,21 @@ func (a *App) Routes() http.Handler {
 
 // ---- genel uç noktalar ----
 
+// health dışarıya sadece "ayakta" bilgisini verir; altyapı ayrıntısı (depo, e-posta servisi) sızdırılmaz.
 func (a *App) health(w http.ResponseWriter, r *http.Request) {
-	mail := "off"
-	if a.mailer != nil {
-		mail = a.mailer.Kind()
+	if r.URL.Query().Get("ipdiag") == "1" { // geçici: Cloudflare/Render IP başlıklarını doğrulamak için
+		slog.Info("ip tanısı", "cf", r.Header.Get("CF-Connecting-IP"), "true", r.Header.Get("True-Client-IP"),
+			"xff", r.Header.Get("X-Forwarded-For"), "secilen", a.clientIP(r))
 	}
-	writeJSON(w, 200, map[string]string{"status": "ok", "storage": a.store.Kind(), "mail": mail, "version": a.version})
+	writeJSON(w, 200, map[string]string{"status": "ok", "version": a.version})
 }
+
+// eventTicket canlı panel akışı için 12 saatlik, sadece /api/events'te geçerli bir bilet verir.
+func (a *App) eventTicket(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]string{"ticket": a.tokens.IssueScoped("sse", userFrom(r), 12*time.Hour)})
+}
+
+func hmacEqual(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 func (a *App) meta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{

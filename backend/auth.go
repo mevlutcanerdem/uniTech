@@ -151,6 +151,35 @@ func NewCode() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
+// IssueScoped belirli bir iş için (ör. "sse") kısa ömürlü bilet üretir. Asıl oturum yerine geçmez:
+// farklı kapsamla imzalandığı için Verify onu kabul etmez.
+func (t Tokens) IssueScoped(scope string, u User, ttl time.Duration) string {
+	p, _ := json.Marshal(claims{UID: u.ID, Ver: u.TokenVersion, Exp: time.Now().Add(ttl).Unix()})
+	body := b64.EncodeToString(p)
+	return body + "." + b64.EncodeToString(t.mac("scoped:"+scope, body))
+}
+
+// VerifyScoped IssueScoped ile verilmiş bileti doğrular; (kullanıcı id, token sürümü) döner.
+func (t Tokens) VerifyScoped(scope, tok string) (int, int, error) {
+	body, sig, ok := strings.Cut(tok, ".")
+	if !ok {
+		return 0, 0, ErrBadToken
+	}
+	got, err := b64.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, t.mac("scoped:"+scope, body)) {
+		return 0, 0, ErrBadToken
+	}
+	raw, err := b64.DecodeString(body)
+	var c claims
+	if err != nil || json.Unmarshal(raw, &c) != nil || c.UID == 0 {
+		return 0, 0, ErrBadToken
+	}
+	if time.Now().Unix() > c.Exp {
+		return 0, 0, errors.New("oturumun süresi doldu, sayfayı yenile")
+	}
+	return c.UID, c.Ver, nil
+}
+
 // NewTempPassword karışması kolay harfler (0/O, 1/l/I) olmadan 10 karakterlik geçici şifre üretir (~58 bit).
 func NewTempPassword() (string, error) {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"

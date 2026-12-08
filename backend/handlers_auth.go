@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,55 @@ func validPassword(pw string) bool {
 	n := utf8.RuneCountInString(pw)
 	return n >= 8 && n <= 128
 }
+
+// weakPassword şifre kurallarına uymuyorsa kullanıcıya gösterilecek nedeni döner, uyuyorsa "".
+// Kurallar: 8-128 karakter, en az bir harf ve bir rakam, çok bilinen şifreler ve e-posta/ad ile aynı olmamalı.
+func weakPassword(pw, email, name string) string {
+	if !validPassword(pw) {
+		return "şifre en az 8 karakter olmalı"
+	}
+	var letter, digit bool
+	for _, r := range pw {
+		switch {
+		case unicode.IsLetter(r):
+			letter = true
+		case unicode.IsDigit(r):
+			digit = true
+		}
+	}
+	if !letter || !digit {
+		return "şifre en az bir harf ve bir rakam içermeli"
+	}
+	low := strings.ToLower(pw)
+	if commonPasswords[low] {
+		return "bu şifre çok yaygın ve kolay tahmin edilir, başka bir şifre seç"
+	}
+	local := strings.ToLower(strings.SplitN(email, "@", 2)[0])
+	// Türkçe harfleri sadeleştir (Yılmaz ~ yilmaz) ve ayraçları at.
+	fold := strings.NewReplacer(".", "", "_", "", "-", "", " ", "", "ı", "i", "i̇", "i", "ş", "s", "ğ", "g", "ü", "u", "ö", "o", "ç", "c").Replace
+	for _, part := range append([]string{local}, strings.Fields(strings.ToLower(name))...) {
+		if p := fold(part); len(p) >= 4 && strings.Contains(fold(low), p) {
+			return "şifre adını veya e-posta adresini içermemeli"
+		}
+	}
+	return ""
+}
+
+// commonPasswords en çok kullanılan / tahmin edilen şifrelerden kurallara (harf + rakam) uyanlar.
+var commonPasswords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, p := range strings.Fields(`password1 password12 password123 passw0rd p4ssw0rd abc12345 abcd1234 abc123456
+		qwerty12 qwerty123 qwerty1234 1q2w3e4r 1q2w3e4r5t q1w2e3r4 q1w2e3r4t5 1qaz2wsx zaq12wsx a1b2c3d4 12345abc 123456abc
+		12345678a 123456789a a12345678 a123456789 asd12345 asdf1234 qwe12345 qweasd123 iloveyou1 welcome1 admin123 admin1234
+		letmein1 monkey123 dragon123 sifre123 sifre1234 parola123 parola1 sifrem123 deneme123 deneme1 test1234 test12345
+		agu12345 agu123456 abdullahgul1 abdullahgul123 agu2024 agu2025 agu2026 kayseri38 kayseri123 kayseri38a
+		galatasaray1 galatasaray1905 fenerbahce1 fenerbahce1907 besiktas1903 besiktas1 trabzonspor1 trabzon61
+		turkiye123 ankara06 istanbul34 izmir35 mustafa123 mehmet123 ahmet123 ayse1234 fatma123 emre1234 can12345
+		unitech123 unitech1 ogrenci123 student123 summer2026 winter2026 spring2026 autumn2026`) {
+		m[p] = true
+	}
+	return m
+}()
 
 // sendCode yeni bir kod üretir, özetini saklar ve e-postayla gönderir.
 func (a *App) sendCode(ctx context.Context, u User, purpose, lng string) error {
@@ -70,8 +120,8 @@ func (a *App) register(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if !validPassword(in.Password) {
-		writeErr(w, 400, "şifre en az 8 karakter olmalı")
+	if why := weakPassword(in.Password, email, name); why != "" {
+		writeErr(w, 400, why, "weak_password")
 		return
 	}
 	hash, err := HashPassword(in.Password)
@@ -127,6 +177,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		// Şifremi unuttum ile gönderilen geçici şifre mi?
 		if err != nil || !a.useTempPassword(r.Context(), u, in.Password) {
 			a.limits.LoginFail.Hit(email)
+			slog.Warn("güvenlik: hatalı giriş", "email", email, "ip", a.clientIP(r))
 			writeErr(w, 401, "e-posta veya şifre hatalı", "bad_credentials")
 			return
 		}
@@ -135,6 +186,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	a.limits.LoginFail.Reset(email)
 	// ADMIN_EMAILS'e sonradan eklenen bir adres, önceden açılmış hesapla girişte yönetici olur.
 	if a.adminEmails[u.Email] && u.Role != RoleAdmin {
+		slog.Warn("güvenlik: ADMIN_EMAILS ile yönetici yetkisi verildi", "email", u.Email)
 		if up, err := a.store.SetRole(r.Context(), u.ID, RoleAdmin); err == nil {
 			u = up
 		}
@@ -292,8 +344,8 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := userFrom(r)
-	if !validPassword(in.New) {
-		writeErr(w, 400, "şifre en az 8 karakter olmalı")
+	if why := weakPassword(in.New, u.Email, u.Name); why != "" {
+		writeErr(w, 400, why, "weak_password")
 		return
 	}
 	viaTemp := in.ChangeToken != "" && a.tokens.CheckChange(in.ChangeToken, u)

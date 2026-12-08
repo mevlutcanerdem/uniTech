@@ -535,3 +535,14 @@ API_ERRORS_EN.update({
     "mevcut şifre hatalı": "Current password is incorrect",
     "bu adrese çok fazla istek yapıldı, bir saat sonra tekrar dene": "Too many requests for this address, try again in an hour",
 })
+
+# ---- Güvenlik ----
+EN.update({
+    "En az 8 karakter, harf ve rakam": "At least 8 characters, letters and numbers",
+})
+API_ERRORS_EN.update({
+    "şifre en az bir harf ve bir rakam içermeli": "Password must contain at least one letter and one number",
+    "bu şifre çok yaygın ve kolay tahmin edilir, başka bir şifre seç": "This password is too common and easy to guess, choose another one",
+    "şifre adını veya e-posta adresini içermemeli": "Password must not contain your name or email address",
+    "oturumun süresi doldu, sayfayı yenile": "Your session expired, refresh the page",
+})
