@@ -1,0 +1,25 @@
+# Elle çalıştırılır: canlı sitenin güvenlik başlıklarını ve hata sayfalarını dışarıdan kontrol eder.
+name: Güvenlik kontrolü
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Başlıklar ve hata sayfaları
+        run: |
+          WEB=https://unitech-web.onrender.com
+          API=https://unitech-api.onrender.com
+          curl -s -o /dev/null --max-time 90 --retry 2 "$WEB/giris/" || true
+          curl -s -o /dev/null --max-time 90 --retry 2 "$API/api/health" || true
+          echo "=== WEB /giris/ başlıkları"; curl -sS -D - -o /dev/null "$WEB/giris/"
+          echo "=== WEB 404 sayfası (DEBUG açık mı?)"; curl -sS "$WEB/olmayan-sayfa-$RANDOM/" | grep -iE "DEBUG = True|Page not found \(404\)|Traceback|Django Version" || echo "debug izi yok"
+          echo "=== WEB http -> https"; curl -sS -o /dev/null -w "%{http_code} -> %{redirect_url}\n" "http://unitech-web.onrender.com/giris/"
+          echo "=== API /api/health başlıkları"; curl -sS -D - -o /dev/null "$API/api/health"
+          echo "=== API korumalı uç nokta (401 beklenir)"; curl -sS -o /dev/null -w "%{http_code}\n" "$API/api/users"
+          echo "=== IP tanısı"; curl -sS -o /dev/null -H "X-Forwarded-For: 203.0.113.7" -H "True-Client-IP: 203.0.113.8" -H "CF-Connecting-IP: 203.0.113.9" "$API/api/health?ipdiag=1"
