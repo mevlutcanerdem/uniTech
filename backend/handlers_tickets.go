@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -228,6 +229,9 @@ func (a *App) applyTicketUpdate(w http.ResponseWriter, r *http.Request, id int, 
 	typ := "updated"
 	if t.AssigneeID != 0 && t.AssigneeID != before.AssigneeID {
 		typ = "assigned" // panel, iş kendisine verilen kişiye ayrıca haber verir
+		if t.AssigneeID != me.ID && a.mailer != nil {
+			go a.sendAssignedMail(t, me, upd.Note)
+		}
 	}
 	a.hub.Publish(ticketEvent(typ, t, me.ID))
 	writeJSON(w, 200, present(me, t, false))
@@ -547,4 +551,22 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	u.Skills = nonNil(u.Skills)
 	writeJSON(w, 200, u)
+}
+
+// sendAssignedMail, işi başkasına atanan personele e-postayla haber verir (panel açık olmasa da görsün).
+func (a *App) sendAssignedMail(t Ticket, by User, note string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	to, err := a.store.UserByID(ctx, t.AssigneeID)
+	if err != nil {
+		return
+	}
+	link := strings.TrimRight(a.frontendOrigin, "/") + "/ariza/" + strconv.Itoa(t.ID) + "/"
+	m := assignedMail(strings.Fields(to.Name + " ")[0], by.Name, t, note, link)
+	m.To = to.Email
+	if err := a.mailer.Send(ctx, m); err != nil {
+		slog.Error("atama e-postası gönderilemedi", "to", to.Email, "ticket", t.Code, "err", err)
+		return
+	}
+	slog.Info("atama e-postası gönderildi", "to", to.Email, "ticket", t.Code)
 }

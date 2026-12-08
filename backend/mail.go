@@ -265,3 +265,55 @@ func tempPasswordMail(lang, name, temp, loginURL string) Mail {
 		html.EscapeString(loginURL), html.EscapeString(button), html.EscapeString(note), html.EscapeString(sign))
 	return Mail{Subject: subject, Text: text, HTML: h}
 }
+
+// assignedMail, birim amirinin işi bir personele atadığında giden e-posta.
+func assignedMail(name, byName string, t Ticket, note, link string) Mail {
+	place := t.Building
+	if t.Room != "" {
+		place += " · " + t.Room
+	}
+	cat, prio := Categories[t.Category], Priorities[t.Priority]
+	if cat == "" {
+		cat = t.Category
+	}
+	if prio == "" {
+		prio = t.Priority
+	}
+	subject := fmt.Sprintf("Sana yeni iş atandı: %s · %s", t.Code, t.Title)
+	if t.Priority == "acil" {
+		subject = "ACİL · " + subject
+	}
+	noteLine := ""
+	if note != "" {
+		noteLine = "\nNot: " + note + "\n"
+	}
+	text := fmt.Sprintf("Merhaba %s,\n\n%s sana bir iş atadı.\n\n%s · %s\nTür: %s\nYer: %s\nAciliyet: %s\n%s\nAyrıntılar ve iş yapım tutanağı:\n%s\n\nuniTech · Abdullah Gül Üniversitesi Teknik Destek\n",
+		name, byName, t.Code, t.Title, cat, place, prio, noteLine, link)
+	row := func(k, v string) string {
+		return fmt.Sprintf(`<tr><td style="padding:6px 0;color:#5b6b82;width:90px">%s</td><td style="padding:6px 0;font-weight:600">%s</td></tr>`, html.EscapeString(k), html.EscapeString(v))
+	}
+	noteHTML := ""
+	if note != "" {
+		noteHTML = fmt.Sprintf(`<p style="margin:16px 0 0;padding:12px 14px;background:#fff7e6;border-radius:10px">%s</p>`, html.EscapeString("Not: "+note))
+	}
+	badge := ""
+	if t.Priority == "acil" {
+		badge = `<span style="display:inline-block;background:#fee2e2;color:#b91c1c;font-weight:700;font-size:12px;padding:3px 8px;border-radius:6px;margin-bottom:8px">ACİL</span><br>`
+	}
+	h := fmt.Sprintf(`<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%%" style="max-width:480px;background:#ffffff;border-radius:14px;overflow:hidden" cellpadding="0" cellspacing="0">
+<tr><td style="background:#0b1f3a;color:#ffffff;padding:20px 28px;font-size:18px;font-weight:700">uniTech</td></tr>
+<tr><td style="padding:28px">
+<p style="margin:0 0 12px">%s</p><p style="margin:0 0 16px;color:#5b6b82">%s</p>
+%s<div style="font-size:18px;font-weight:700;margin-bottom:4px">%s</div><div style="color:#5b6b82;font-size:13px;margin-bottom:12px">%s</div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px">%s%s%s</table>%s
+<p style="margin:24px 0 0;text-align:center"><a href="%s" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px">İşi aç</a></p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;color:#5b6b82;font-size:12px">uniTech · Abdullah Gül Üniversitesi Teknik Destek</td></tr>
+</table></td></tr></table></body></html>`,
+		html.EscapeString("Merhaba "+name+","), html.EscapeString(byName+" sana bir iş atadı."), badge,
+		html.EscapeString(t.Title), html.EscapeString(t.Code), row("Tür", cat), row("Yer", place), row("Aciliyet", prio), noteHTML,
+		html.EscapeString(link))
+	return Mail{Subject: subject, Text: text, HTML: h}
+}

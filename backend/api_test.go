@@ -146,6 +146,19 @@ func (e *env) register(t *testing.T, email string) authResp {
 	return r
 }
 
+// registerVerified kayıt olur ve e-posta açıksa gelen kodla adresi doğrular.
+func (e *env) registerVerified(t *testing.T, email string) authResp {
+	t.Helper()
+	r := e.register(t, email)
+	if e.mail != nil {
+		code := e.mail.lastCode(t, email)
+		if c := e.call(t, "POST", "/api/auth/verify", r.Token, map[string]string{"code": code}, nil); c != 200 {
+			t.Fatalf("doğrulama %s: %d", email, c)
+		}
+	}
+	return r
+}
+
 func (e *env) ticket(t *testing.T, tok string, fields map[string]string) Ticket {
 	t.Helper()
 	body := map[string]string{"category": "elektrik", "building": "Kütüphane", "room": "2. kat", "title": "Priz", "description": "Kıvılcım", "priority": "orta"}
@@ -892,12 +905,12 @@ func TestWorkReport(t *testing.T) {
 }
 
 func TestAssignToStaff(t *testing.T) {
-	forEachStore(t, false, func(t *testing.T, e *env) {
-		stu := e.register(t, "ogr@agu.edu.tr")
-		adm := e.register(t, "admin@agu.edu.tr")
-		amir := e.register(t, "amir@agu.edu.tr")
-		elek := e.register(t, "elektrik@agu.edu.tr")
-		tes := e.register(t, "tesisat@agu.edu.tr")
+	forEachStore(t, true, func(t *testing.T, e *env) {
+		stu := e.registerVerified(t, "ogr@agu.edu.tr")
+		adm := e.registerVerified(t, "admin@agu.edu.tr")
+		amir := e.registerVerified(t, "amir@agu.edu.tr")
+		elek := e.registerVerified(t, "elektrik@agu.edu.tr")
+		tes := e.registerVerified(t, "tesisat@agu.edu.tr")
 		for id, body := range map[int]map[string]any{
 			amir.User.ID: {"role": "supervisor", "title": "Elektrik birim amiri"},
 			elek.User.ID: {"role": "staff", "title": "Elektrik teknisyeni", "skills": []string{"elektrik", "iklim", "elektrik"}},
@@ -954,6 +967,21 @@ func TestAssignToStaff(t *testing.T) {
 		}
 		if ev := waitEvent(t, ch); ev.Type != "assigned" || ev.AssigneeID != elek.User.ID || ev.ByID != amir.User.ID {
 			t.Errorf("atama olayı: %+v", ev)
+		}
+		if e.mail != nil {
+			time.Sleep(100 * time.Millisecond)
+			found := false
+			e.mail.mu.Lock()
+			for _, m := range e.mail.sent {
+				if m.To == "elektrik@agu.edu.tr" && strings.Contains(m.Subject, "yeni iş atandı") && strings.Contains(m.Text, "Acil bak") &&
+					strings.Contains(m.Text, "/ariza/"+itoa(tk.ID)+"/") {
+					found = true
+				}
+			}
+			e.mail.mu.Unlock()
+			if !found {
+				t.Error("atanan personele e-posta gitmedi")
+			}
 		}
 		e.call(t, "GET", "/api/staff", elek.Token, nil, &staff)
 		for _, m := range staff {
