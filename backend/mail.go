@@ -78,10 +78,11 @@ func (b *brevoMailer) Send(ctx context.Context, m Mail) error {
 		return err
 	}
 	defer res.Body.Close()
+	msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
 	if res.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
 		return fmt.Errorf("brevo %d: %s", res.StatusCode, msg)
 	}
+	slog.Info("brevo yanıtı", "status", res.StatusCode, "body", string(msg)) // messageId: Brevo kayıtlarında aramak için
 	return nil
 }
 

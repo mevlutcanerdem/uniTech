@@ -239,6 +239,8 @@ func (a *App) forgot(w http.ResponseWriter, r *http.Request) {
 			defer cancel()
 			_ = a.sendTempPassword(ctx, u, lng)
 		}()
+	} else {
+		slog.Info("şifremi unuttum: bu adreste hesap yok", "email", email)
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
@@ -251,6 +253,7 @@ func (a *App) sendTempPassword(ctx context.Context, u User, lng string) error {
 	now := time.Now().UTC()
 	if err := a.store.SaveCode(ctx, AuthCode{UserID: u.ID, Purpose: PurposeReset, CodeHash: a.tokens.HashCode(u.ID, PurposeReset, temp),
 		ExpiresAt: now.Add(tempPassTTL), SentAt: now}); err != nil {
+		slog.Error("geçici şifre kaydedilemedi", "to", u.Email, "err", err)
 		return err
 	}
 	m := tempPasswordMail(lng, strings.Fields(u.Name + " ")[0], temp, strings.TrimRight(a.frontendOrigin, "/")+"/giris/")
@@ -261,6 +264,7 @@ func (a *App) sendTempPassword(ctx context.Context, u User, lng string) error {
 		slog.Error("geçici şifre gönderilemedi", "to", u.Email, "err", err)
 		return err
 	}
+	slog.Info("geçici şifre e-postası teslim için kabul edildi", "to", u.Email, "servis", a.mailer.Kind())
 	return nil
 }
 
