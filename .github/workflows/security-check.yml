@@ -22,4 +22,7 @@ jobs:
           echo "=== WEB http -> https"; curl -sS -o /dev/null -w "%{http_code} -> %{redirect_url}\n" "http://unitech-web.onrender.com/giris/"
           echo "=== API /api/health başlıkları"; curl -sS -D - -o /dev/null "$API/api/health"
           echo "=== API korumalı uç nokta (401 beklenir)"; curl -sS -o /dev/null -w "%{http_code}\n" "$API/api/users"
-          echo "=== IP tanısı"; curl -sS -o /dev/null -H "X-Forwarded-For: 203.0.113.7" -H "True-Client-IP: 203.0.113.8" -H "CF-Connecting-IP: 203.0.113.9" "$API/api/health?ipdiag=1"
+          echo "=== IP tanısı (HTTP durumları)"
+          curl -sS -o /dev/null -w "başlıksız: %{http_code}\n" "$API/api/health?ipdiag=1"
+          curl -sS -o /dev/null -w "sahte XFF: %{http_code}\n" -H "X-Forwarded-For: 203.0.113.7" "$API/api/health?ipdiag=1"
+          curl -sS -o /dev/null -w "sahte CF-Connecting-IP: %{http_code}\n" -H "CF-Connecting-IP: 203.0.113.9" "$API/api/health?ipdiag=1"
