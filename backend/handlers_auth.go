@@ -16,6 +16,9 @@ type authResp struct {
 	// Kayıtta: doğrulama gerekiyorsa ve kod gönderildiyse.
 	VerificationRequired bool `json:"verification_required,omitempty"`
 	CodeSent             bool `json:"code_sent,omitempty"`
+	// Geçici şifreyle girişte: kullanıcı hemen yeni şifre belirlemeli; izin ChangeToken'dadır.
+	MustChangePassword bool   `json:"must_change_password,omitempty"`
+	ChangeToken        string `json:"change_token,omitempty"`
 }
 
 func validPassword(pw string) bool {
@@ -119,10 +122,15 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		hash = dummyHash // var olmayan hesaplar için de aynı süre
 	}
+	temp := false
 	if !CheckPassword(hash, in.Password) || err != nil {
-		a.limits.LoginFail.Hit(email)
-		writeErr(w, 401, "e-posta veya şifre hatalı", "bad_credentials")
-		return
+		// Şifremi unuttum ile gönderilen geçici şifre mi?
+		if err != nil || !a.useTempPassword(r.Context(), u, in.Password) {
+			a.limits.LoginFail.Hit(email)
+			writeErr(w, 401, "e-posta veya şifre hatalı", "bad_credentials")
+			return
+		}
+		temp = true
 	}
 	a.limits.LoginFail.Reset(email)
 	// ADMIN_EMAILS'e sonradan eklenen bir adres, önceden açılmış hesapla girişte yönetici olur.
@@ -132,7 +140,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tok, _ := a.tokens.Issue(u)
-	writeJSON(w, 200, authResp{Token: tok, User: u})
+	resp := authResp{Token: tok, User: u}
+	if temp {
+		resp.MustChangePassword, resp.ChangeToken = true, a.tokens.IssueChange(u)
+	}
+	writeJSON(w, 200, resp)
 }
 
 func (a *App) me(w http.ResponseWriter, r *http.Request) {
@@ -199,6 +211,8 @@ func (a *App) resendVerify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"sent": true})
 }
 
+// forgot, kayıtlı adrese tek kullanımlık geçici bir şifre gönderir. Eski şifre bu sırada
+// çalışmaya devam eder; böylece başkası adresini girerek kimsenin hesabını kilitleyemez.
 func (a *App) forgot(w http.ResponseWriter, r *http.Request) {
 	if a.mailer == nil {
 		writeErr(w, 503, "şifre sıfırlama şu an kullanılamıyor, teknik destekle iletişime geç", "mail_disabled")
@@ -214,7 +228,7 @@ func (a *App) forgot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, wait := a.limits.ForgotEmail.Allow(email); !ok {
-		tooMany(w, wait, "bu adrese çok fazla kod istendi, bir saat sonra tekrar dene")
+		tooMany(w, wait, "bu adrese çok fazla istek yapıldı, bir saat sonra tekrar dene")
 		return
 	}
 	// Hesabın var olup olmadığını belli etmemek için yanıt her durumda aynı ve hemen döner.
@@ -223,41 +237,86 @@ func (a *App) forgot(w http.ResponseWriter, r *http.Request) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			_ = a.sendCode(ctx, u, PurposeReset, lng)
+			_ = a.sendTempPassword(ctx, u, lng)
 		}()
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
-func (a *App) reset(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Email, Code, Password string }
+func (a *App) sendTempPassword(ctx context.Context, u User, lng string) error {
+	temp, err := NewTempPassword()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if err := a.store.SaveCode(ctx, AuthCode{UserID: u.ID, Purpose: PurposeReset, CodeHash: a.tokens.HashCode(u.ID, PurposeReset, temp),
+		ExpiresAt: now.Add(tempPassTTL), SentAt: now}); err != nil {
+		return err
+	}
+	m := tempPasswordMail(lng, strings.Fields(u.Name + " ")[0], temp, strings.TrimRight(a.frontendOrigin, "/")+"/giris/")
+	m.To = u.Email
+	sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := a.mailer.Send(sendCtx, m); err != nil {
+		slog.Error("geçici şifre gönderilemedi", "to", u.Email, "err", err)
+		return err
+	}
+	return nil
+}
+
+// useTempPassword şifre geçerli bir geçici şifreyse onu harcar (tek kullanımlık) ve true döner.
+func (a *App) useTempPassword(ctx context.Context, u User, pw string) bool {
+	c, err := a.store.GetCode(ctx, u.ID, PurposeReset)
+	if err != nil || !a.tokens.CheckCode(c, pw, time.Now()) {
+		if err == nil {
+			_ = a.store.IncCodeAttempts(ctx, u.ID, PurposeReset)
+		}
+		return false
+	}
+	return a.store.DeleteCode(ctx, u.ID, PurposeReset) == nil
+}
+
+// changePassword oturumdaki kullanıcının şifresini değiştirir. Mevcut şifre ya da geçici şifreyle
+// girişte verilen değiştirme izni (change_token) gerekir. Diğer tüm oturumlar kapanır.
+func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current     string `json:"current"`
+		New         string `json:"new"`
+		ChangeToken string `json:"change_token"`
+	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if !validPassword(in.Password) {
+	u := userFrom(r)
+	if !validPassword(in.New) {
 		writeErr(w, 400, "şifre en az 8 karakter olmalı")
 		return
 	}
-	u, err := a.store.UserByEmail(r.Context(), strings.ToLower(strings.TrimSpace(in.Email)))
-	if err != nil {
-		writeErr(w, 400, ErrCodeInvalid.Error(), "bad_code")
-		return
+	viaTemp := in.ChangeToken != "" && a.tokens.CheckChange(in.ChangeToken, u)
+	if !viaTemp {
+		if a.limits.LoginFail.Blocked(u.Email) {
+			writeErr(w, 429, "çok fazla hatalı deneme, 15 dakika sonra tekrar dene", "rate_limited")
+			return
+		}
+		full, err := a.store.UserByID(r.Context(), u.ID)
+		if err != nil || !CheckPassword(full.PassHash, in.Current) {
+			a.limits.LoginFail.Hit(u.Email)
+			writeErr(w, 400, "mevcut şifre hatalı", "bad_current")
+			return
+		}
 	}
-	if err := a.checkCode(r.Context(), u, PurposeReset, in.Code); err != nil {
-		writeErr(w, 400, err.Error(), "bad_code")
-		return
-	}
-	hash, err := HashPassword(in.Password)
+	hash, err := HashPassword(in.New)
 	if err != nil {
 		writeErr(w, 500, "şifre işlenemedi")
 		return
 	}
-	u, err = a.store.SetPassword(r.Context(), u.ID, hash)
+	nu, err := a.store.SetPassword(r.Context(), u.ID, hash, viaTemp)
 	if err != nil {
 		writeErr(w, 500, "şifre kaydedilemedi")
 		return
 	}
-	a.limits.LoginFail.Reset(u.Email)
-	tok, _ := a.tokens.Issue(u)
-	writeJSON(w, 200, authResp{Token: tok, User: u})
+	_ = a.store.DeleteCode(r.Context(), u.ID, PurposeReset)
+	a.limits.LoginFail.Reset(nu.Email)
+	tok, _ := a.tokens.Issue(nu)
+	writeJSON(w, 200, authResp{Token: tok, User: nu})
 }

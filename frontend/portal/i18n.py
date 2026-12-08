@@ -512,3 +512,26 @@ EN.update({
     "Görüntüle": "View",
     "Form (PDF)": "Form (PDF)",
 })
+
+# ---- Geçici şifre / şifre değiştir ----
+EN.update({
+    "Geçici şifreyle giriş yaptın. Devam etmek için kendi yeni şifreni belirle.": "You signed in with a temporary password. Choose your own new password to continue.",
+    "Bu adrese kayıtlı bir hesap varsa geçici şifren e-postayla gönderildi. Gelen şifreyle giriş yap; ardından kendi yeni şifreni belirleyeceksin.":
+        "If an account exists for this address, a temporary password has been emailed. Sign in with it, then choose your own new password.",
+    "Şifre belirleme süren doldu. Yeni bir geçici şifre iste.": "Your time to set a new password ran out. Request a new temporary password.",
+    "Okul e-postanı yaz, sana tek kullanımlık geçici bir şifre gönderelim. O şifreyle girip kendi yeni şifreni belirleyeceksin.":
+        "Enter your school email and we'll send you a one-time temporary password. Sign in with it and choose your own new password.",
+    "Geçici şifre gönder": "Send temporary password",
+    "Şifre değiştir": "Change password",
+    "Yeni şifreni belirle": "Choose your new password",
+    "Geçici şifre tek kullanımlıktı. Hesabını kullanmaya devam etmek için kendi şifreni belirle.": "The temporary password was single-use. Choose your own password to keep using your account.",
+    "Mevcut şifreni ve yeni şifreni yaz. Diğer cihazlardaki oturumların kapatılır.": "Enter your current and new password. You'll be signed out on other devices.",
+    "Mevcut şifre": "Current password",
+    "Yeni şifre (tekrar)": "New password (again)",
+    "Şifreyi kaydet": "Save password",
+    "Vazgeç": "Cancel",
+})
+API_ERRORS_EN.update({
+    "mevcut şifre hatalı": "Current password is incorrect",
+    "bu adrese çok fazla istek yapıldı, bir saat sonra tekrar dene": "Too many requests for this address, try again in an hour",
+})

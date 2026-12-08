@@ -50,6 +50,9 @@ def _requires(roles=None, login_view_staff=False, need_verified=False):
             except api.ApiError as e:
                 return _unavailable(request, e)
             user = request.session["user"]
+            # Geçici şifreyle giren kullanıcı yeni şifresini belirlemeden siteyi kullanamaz.
+            if request.session.get("must_change") and view.__name__ != "change_password":
+                return redirect("change_password")
             if roles and user["role"] not in roles:
                 msg = "Bu sayfa sadece yöneticiler içindir." if roles == ("admin",) else "Bu sayfa sadece teknik ekip içindir."
                 return HttpResponseForbidden(_(request, msg))
@@ -140,7 +143,7 @@ def index(request):
 def _login(request, template, staff_only):
     if request.session.get("user"):
         return redirect(_home_for(request.session["user"]))
-    ctx = {"email": "", "next": request.GET.get("next", "")}
+    ctx = {"email": request.GET.get("email", ""), "next": request.GET.get("next", "")}
     if request.method == "POST":
         ctx["email"] = request.POST.get("email", "")
         try:
@@ -150,6 +153,12 @@ def _login(request, template, staff_only):
                 ctx["error"] = _(request, "Bu giriş sadece teknik ekip içindir. Öğrenciysen öğrenci girişini kullan.")
             else:
                 _start_session(request, resp)
+                if resp.get("must_change_password"):
+                    # E-postayla gelen geçici şifreyle girdi: önce kendi şifresini belirlesin.
+                    request.session["must_change"] = True
+                    request.session["change_token"] = resp.get("change_token", "")
+                    messages.info(request, _(request, "Geçici şifreyle giriş yaptın. Devam etmek için kendi yeni şifreni belirle."))
+                    return redirect("change_password")
                 return redirect(_safe_next(request, reverse(_home_for(resp["user"]))))
         except api.ApiError as e:
             ctx["error"] = e.message
@@ -211,36 +220,54 @@ def verify(request):
 
 
 def forgot(request):
+    """Şifremi unuttum: kayıtlı adrese tek kullanımlık geçici şifre gönderilir."""
     ctx = {"email": request.GET.get("email", "")}
     if request.method == "POST":
         ctx["email"] = request.POST.get("email", "").strip()
         try:
             api.call(request, "POST", "/api/auth/forgot", json={"email": ctx["email"]}, auth=False)
-            request.session["reset_email"] = ctx["email"]
-            messages.info(request, _(request, "Bu adrese kayıtlı bir hesap varsa sıfırlama kodu gönderildi."))
-            return redirect("reset")
+            messages.success(request, _(request, "Bu adrese kayıtlı bir hesap varsa geçici şifren e-postayla gönderildi. Gelen şifreyle giriş yap; ardından kendi yeni şifreni belirleyeceksin."))
+            return redirect(f"{reverse('login')}?{urlencode({'email': ctx['email']})}")
         except api.ApiError as e:
             ctx["error"] = e.message
     return render(request, "auth/forgot.html", ctx)
 
 
 def reset(request):
-    ctx = {"email": request.session.get("reset_email", "")}
+    """Eski "kodla sıfırla" bağlantıları şifremi unuttum sayfasına yönlenir."""
+    return redirect("forgot")
+
+
+@login_required
+def change_password(request):
+    """Şifre değiştir. Geçici şifreyle girişten sonra mevcut şifre sorulmaz."""
+    forced = bool(request.session.get("must_change"))
+    ctx = {"forced": forced}
     if request.method == "POST":
-        ctx["email"] = request.POST.get("email", "").strip()
-        if request.POST.get("password") != request.POST.get("password2"):
+        new, new2 = request.POST.get("password", ""), request.POST.get("password2", "")
+        if new != new2:
             ctx["error"] = _(request, "Şifreler aynı değil.")
         else:
+            body = {"new": new}
+            if forced:
+                body["change_token"] = request.session.get("change_token", "")
+            else:
+                body["current"] = request.POST.get("current", "")
             try:
-                resp = api.call(request, "POST", "/api/auth/reset", auth=False, json={
-                    "email": ctx["email"], "code": request.POST.get("code", "").strip(),
-                    "password": request.POST.get("password", "")})
+                resp = api.call(request, "POST", "/api/auth/password", json=body)
+                request.session.pop("must_change", None)
+                request.session.pop("change_token", None)
                 _start_session(request, resp)
                 messages.success(request, _(request, "Şifren değiştirildi. Diğer cihazlardaki oturumların kapatıldı."))
                 return redirect(_home_for(resp["user"]))
             except api.ApiError as e:
                 ctx["error"] = e.message
-    return render(request, "auth/reset.html", ctx)
+                if forced and e.code == "bad_current":
+                    # İzin süresi (30 dk) dolmuş: yeniden geçici şifre istemesi gerekir.
+                    request.session.flush()
+                    messages.info(request, _(request, "Şifre belirleme süren doldu. Yeni bir geçici şifre iste."))
+                    return redirect("forgot")
+    return render(request, "auth/change_password.html", ctx)
 
 
 @require_POST

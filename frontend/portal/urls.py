@@ -11,6 +11,7 @@ urlpatterns = [
     path("dogrula/", views.verify, name="verify"),
     path("sifremi-unuttum/", views.forgot, name="forgot"),
     path("sifre-sifirla/", views.reset, name="reset"),
+    path("sifre-degistir/", views.change_password, name="change_password"),
     path("cikis/", views.logout_view, name="logout"),
     path("bildir/", views.report, name="report"),
     path("bildirimlerim/", views.mine, name="mine"),

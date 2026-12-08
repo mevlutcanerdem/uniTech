@@ -43,6 +43,7 @@
       <div class="user">
         <span class="avatar" aria-hidden="true">{{ me.name|initials }}</span>
         <span class="user-meta"><span class="user-name">{{ me.name }}</span><br><span class="user-role">{{ me.role|role_label:LANG }}</span></span>
+        <a class="iconbtn" href="{% url 'change_password' %}" title="{% t 'Şifre değiştir' %}" aria-label="{% t 'Şifre değiştir' %}">{% icon "key" 18 %}</a>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="iconbtn" type="submit" title="{% t 'Çıkış yap' %}" aria-label="{% t 'Çıkış yap' %}">{% icon "logout" 18 %}</button></form>
       </div>
       {% endif %}

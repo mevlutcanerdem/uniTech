@@ -240,9 +240,9 @@ func (s *PGStore) SetVerified(ctx context.Context, id int) error {
 	return err
 }
 
-func (s *PGStore) SetPassword(ctx context.Context, id int, hash string) (User, error) {
-	return scanUser(s.db.QueryRow(ctx, `UPDATE users SET pass_hash = $2, token_version = token_version + 1, verified = true
-		WHERE id = $1 RETURNING `+userCols, id, hash))
+func (s *PGStore) SetPassword(ctx context.Context, id int, hash string, verify bool) (User, error) {
+	return scanUser(s.db.QueryRow(ctx, `UPDATE users SET pass_hash = $2, token_version = token_version + 1, verified = verified OR $3
+		WHERE id = $1 RETURNING `+userCols, id, hash, verify))
 }
 
 // ---- kodlar ----

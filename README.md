@@ -91,7 +91,8 @@ python manage.py runserver
 | Yöntem | Yol | Kim |
 |---|---|---|
 | `GET` | `/api/health`, `/api/meta`, `/api/public/stats` | Herkes |
-| `POST` | `/api/auth/register`, `/api/auth/login`, `/api/auth/forgot`, `/api/auth/reset` | Herkes |
+| `POST` | `/api/auth/register`, `/api/auth/login`, `/api/auth/forgot` (e-postaya 60 dk geçerli, tek kullanımlık geçici şifre gönderir; bu şifreyle giriş `must_change_password` döner) | Herkes |
+| `POST` | `/api/auth/password` `{current \| change_token, new}` — şifre değiştir, diğer oturumları kapatır | Giriş yapmış |
 | `POST` | `/api/auth/verify` `{code}`, `/api/auth/verify/resend` | Giriş yapan |
 | `GET` | `/api/me` | Giriş yapan |
 | `POST` | `/api/tickets`, `/api/tickets/{id}/photos` (multipart `photo`) | Doğrulanmış kullanıcı |

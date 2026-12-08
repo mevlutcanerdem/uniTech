@@ -9,7 +9,7 @@
       {% include "_messages.html" %}
       <div>
         <h2>{% t "Şifreni sıfırla" %}</h2>
-        <p class="card-sub">{% t "Okul e-postanı yaz, sana bir sıfırlama kodu gönderelim." %}</p>
+        <p class="card-sub">{% t "Okul e-postanı yaz, sana tek kullanımlık geçici bir şifre gönderelim. O şifreyle girip kendi yeni şifreni belirleyeceksin." %}</p>
       </div>
       <form class="stack" method="post" novalidate data-lock>
         {% csrf_token %}
@@ -17,7 +17,7 @@
           <span class="field-icon">{% icon "message" 18 %}<input id="email" name="email" type="email" autocomplete="email" value="{{ email }}" placeholder="ad.soyad@agu.edu.tr" required autofocus></span>
         </label>
         {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
-        <button class="btn primary" type="submit">{% t "Kod gönder" %}</button>
+        <button class="btn primary" type="submit">{% icon "send" 18 %}{% t "Geçici şifre gönder" %}</button>
       </form>
       <p class="center switch"><a href="{% url 'login' %}">{% icon "arrow-left" 14 %} {% t "Girişe dön" %}</a></p>
     </div>

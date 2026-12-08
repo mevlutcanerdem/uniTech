@@ -215,7 +215,7 @@ func (a *App) Routes() http.Handler {
 	m.HandleFunc("POST /api/auth/verify", a.auth(a.verify))
 	m.HandleFunc("POST /api/auth/verify/resend", a.auth(a.resendVerify))
 	m.HandleFunc("POST /api/auth/forgot", a.forgot)
-	m.HandleFunc("POST /api/auth/reset", a.reset)
+	m.HandleFunc("POST /api/auth/password", a.auth(a.changePassword))
 	m.HandleFunc("GET /api/me", a.auth(a.me))
 
 	m.HandleFunc("POST /api/tickets", a.verified(a.createTicket))

@@ -226,3 +226,41 @@ func codeMail(lang, purpose, name, code string) Mail {
 		html.EscapeString(greet), html.EscapeString(intro), code, html.EscapeString(note), html.EscapeString(sign))
 	return Mail{Subject: subject, Text: text, HTML: h}
 }
+
+// tempPasswordMail, şifremi unuttum isteğinde gönderilen geçici şifre e-postası.
+func tempPasswordMail(lang, name, temp, loginURL string) Mail {
+	en := strings.HasPrefix(lang, "en")
+	subject := "uniTech geçici şifren"
+	greet := "Merhaba " + name + ","
+	intro := "Şifreni unuttuğunu bildirdin. Geçici şifren:"
+	steps := "Bu şifreyle giriş yap; giriş yapınca kendi yeni şifreni belirlemen istenecek."
+	button := "Giriş yap"
+	note := "Geçici şifre 60 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği sen yapmadıysan bu e-postayı yok say: mevcut şifren değişmedi ve çalışmaya devam ediyor."
+	sign := "uniTech · Abdullah Gül Üniversitesi Teknik Destek"
+	if en {
+		subject = "Your uniTech temporary password"
+		greet = "Hi " + name + ","
+		intro = "You asked to reset your password. Your temporary password:"
+		steps = "Sign in with it; you will then be asked to choose your own new password."
+		button = "Sign in"
+		note = "The temporary password is valid for 60 minutes and can be used only once. If you didn't request this, ignore this email: your current password has not changed and still works."
+		sign = "uniTech · Abdullah Gül University Facilities Support"
+	}
+	text := fmt.Sprintf("%s\n\n%s\n\n    %s\n\n%s\n%s\n\n%s\n\n%s\n", greet, intro, temp, steps, loginURL, note, sign)
+	h := fmt.Sprintf(`<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%%" style="max-width:480px;background:#ffffff;border-radius:14px;overflow:hidden" cellpadding="0" cellspacing="0">
+<tr><td style="background:#0b1f3a;color:#ffffff;padding:20px 28px;font-size:18px;font-weight:700">uniTech</td></tr>
+<tr><td style="padding:28px">
+<p style="margin:0 0 12px">%s</p><p style="margin:0 0 16px;color:#5b6b82">%s</p>
+<div style="font-family:Consolas,Menlo,monospace;font-size:26px;font-weight:700;letter-spacing:3px;background:#e8efff;color:#1d4ed8;border-radius:10px;padding:16px;text-align:center">%s</div>
+<p style="margin:20px 0 16px">%s</p>
+<p style="margin:0 0 20px;text-align:center"><a href="%s" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px">%s</a></p>
+<p style="margin:0;color:#5b6b82;font-size:13px">%s</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;color:#5b6b82;font-size:12px">%s</td></tr>
+</table></td></tr></table></body></html>`,
+		html.EscapeString(greet), html.EscapeString(intro), html.EscapeString(temp), html.EscapeString(steps),
+		html.EscapeString(loginURL), html.EscapeString(button), html.EscapeString(note), html.EscapeString(sign))
+	return Mail{Subject: subject, Text: text, HTML: h}
+}

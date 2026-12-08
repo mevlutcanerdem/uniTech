@@ -393,6 +393,11 @@ func TestCodeAttemptsLimited(t *testing.T) {
 func TestPasswordReset(t *testing.T) {
 	forEachStore(t, true, func(t *testing.T, e *env) {
 		r := e.register(t, "unutkan@agu.edu.tr")
+		login := func(pw string) (int, authResp) {
+			var ar authResp
+			c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "unutkan@agu.edu.tr", "password": pw}, &ar)
+			return c, ar
+		}
 		if c := e.call(t, "POST", "/api/auth/forgot", "", map[string]string{"email": "yok@agu.edu.tr"}, nil); c != 200 {
 			t.Errorf("olmayan e-posta da aynı yanıtı almalı: %d", c)
 		}
@@ -400,32 +405,83 @@ func TestPasswordReset(t *testing.T) {
 			t.Fatalf("şifremi unuttum: %d", c)
 		}
 		time.Sleep(100 * time.Millisecond)
-		code := ""
+		temp, body := "", ""
 		e.mail.mu.Lock()
 		for _, m := range e.mail.sent {
-			if m.To == "unutkan@agu.edu.tr" && strings.Contains(m.Subject, "şifre") {
-				for _, f := range strings.Fields(m.Text) {
-					if len(f) == 6 && strings.Trim(f, "0123456789") == "" {
-						code = f
+			if m.To == "unutkan@agu.edu.tr" && strings.Contains(m.Subject, "geçici şifre") {
+				body = m.Text
+				for _, line := range strings.Split(m.Text, "\n") {
+					if strings.HasPrefix(line, "    ") {
+						temp = strings.TrimSpace(line) // şifre e-postada girintili satırdadır
 					}
 				}
 			}
 		}
 		e.mail.mu.Unlock()
-		if code == "" {
-			t.Fatal("sıfırlama kodu gelmedi")
+		if temp == "" {
+			t.Fatal("geçici şifre gelmedi")
 		}
-		if c := e.call(t, "POST", "/api/auth/reset", "", map[string]string{"email": "unutkan@agu.edu.tr", "code": "999999", "password": "yenisifre123"}, nil); c != 400 {
-			t.Errorf("yanlış kod: %d", c)
+		if !strings.Contains(body, "/giris/") {
+			t.Errorf("e-postada giriş bağlantısı yok: %q", body)
+		}
+		// Başkası "şifremi unuttum" dese de eski şifre çalışmaya devam eder.
+		if c, ar := login("gizlisifre"); c != 200 || ar.MustChangePassword {
+			t.Fatalf("eski şifre: %d %+v", c, ar)
+		}
+		if c, _ := login("Yanlis12345"); c != 401 {
+			t.Errorf("yanlış geçici şifre: %d", c)
+		}
+		c, ar := login(temp)
+		if c != 200 || !ar.MustChangePassword || ar.ChangeToken == "" {
+			t.Fatalf("geçici şifreyle giriş: %d %+v", c, ar)
+		}
+		if c, _ := login(temp); c != 401 {
+			t.Errorf("geçici şifre ikinci kez kullanılabildi: %d", c)
+		}
+		// İzin başka kullanıcıda işe yaramaz.
+		other := e.register(t, "baska@agu.edu.tr")
+		if c := e.call(t, "POST", "/api/auth/password", other.Token, map[string]string{"new": "yenisifre123", "change_token": ar.ChangeToken}, nil); c != 400 {
+			t.Errorf("başkasının izniyle şifre değişti: %d", c)
+		}
+		if c := e.call(t, "POST", "/api/auth/password", ar.Token, map[string]string{"new": "kisa", "change_token": ar.ChangeToken}, nil); c != 400 {
+			t.Errorf("kısa şifre kabul edildi: %d", c)
 		}
 		var nr authResp
-		if c := e.call(t, "POST", "/api/auth/reset", "", map[string]string{"email": "unutkan@agu.edu.tr", "code": code, "password": "yenisifre123"}, &nr); c != 200 || !nr.User.Verified {
-			t.Fatalf("sıfırlama: %d %+v", c, nr)
+		if c := e.call(t, "POST", "/api/auth/password", ar.Token, map[string]string{"new": "yenisifre123", "change_token": ar.ChangeToken}, &nr); c != 200 || !nr.User.Verified {
+			t.Fatalf("yeni şifre belirleme: %d %+v", c, nr)
 		}
 		if c := e.call(t, "GET", "/api/me", r.Token, nil, nil); c != 401 {
 			t.Errorf("eski oturum geçersiz olmalıydı: %d", c)
 		}
-		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "unutkan@agu.edu.tr", "password": "yenisifre123"}, nil); c != 200 {
+		if c := e.call(t, "POST", "/api/auth/password", nr.Token, map[string]string{"new": "baskasifre1", "change_token": ar.ChangeToken}, nil); c != 400 {
+			t.Errorf("izin şifre değişince geçersizleşmeliydi: %d", c)
+		}
+		if c, _ := login("gizlisifre"); c != 401 {
+			t.Errorf("eski şifre hâlâ çalışıyor: %d", c)
+		}
+		if c, _ := login("yenisifre123"); c != 200 {
+			t.Errorf("yeni şifreyle giriş: %d", c)
+		}
+	})
+}
+
+func TestChangePassword(t *testing.T) {
+	forEachStore(t, true, func(t *testing.T, e *env) {
+		r := e.register(t, "degistir@agu.edu.tr") // e-postası doğrulanmamış
+		if c := e.call(t, "POST", "/api/auth/password", r.Token, map[string]string{"current": "yanlis1234", "new": "yenisifre123"}, nil); c != 400 {
+			t.Errorf("yanlış mevcut şifre: %d", c)
+		}
+		if c := e.call(t, "POST", "/api/auth/password", "", map[string]string{"current": "gizlisifre", "new": "yenisifre123"}, nil); c != 401 {
+			t.Errorf("oturumsuz şifre değişti: %d", c)
+		}
+		var nr authResp
+		if c := e.call(t, "POST", "/api/auth/password", r.Token, map[string]string{"current": "gizlisifre", "new": "yenisifre123"}, &nr); c != 200 {
+			t.Fatalf("şifre değiştirme: %d", c)
+		}
+		if nr.User.Verified {
+			t.Error("mevcut şifreyle değiştirmek e-postayı doğrulamamalı")
+		}
+		if c := e.call(t, "POST", "/api/auth/login", "", map[string]string{"email": "degistir@agu.edu.tr", "password": "yenisifre123"}, nil); c != 200 {
 			t.Errorf("yeni şifreyle giriş: %d", c)
 		}
 	})

@@ -22,7 +22,9 @@ type Store interface {
 	SetProfile(ctx context.Context, id int, title string, skills []string) (User, error)
 	SetVerified(ctx context.Context, id int) error
 	// SetPassword şifreyi değiştirir ve eski oturumları geçersiz kılar.
-	SetPassword(ctx context.Context, id int, hash string) (User, error)
+	// SetPassword şifreyi değiştirir ve eski oturumları kapatır; verify true ise adresi doğrulanmış sayar
+	// (geçici şifre e-postayla geldiği için adresin sahibi olduğu kanıtlanmıştır).
+	SetPassword(ctx context.Context, id int, hash string, verify bool) (User, error)
 
 	SaveCode(ctx context.Context, c AuthCode) error
 	GetCode(ctx context.Context, userID int, purpose string) (AuthCode, error)

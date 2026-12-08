@@ -25,6 +25,10 @@ const (
 	tokenTTL   = 7 * 24 * time.Hour
 	codeTTL    = 15 * time.Minute
 	maxCodeTry = 5
+	// Şifremi unuttum: e-postayla giden geçici şifre bu süre geçerli ve tek kullanımlıktır.
+	tempPassTTL = 60 * time.Minute
+	// Geçici şifreyle girişten sonra yeni şifre belirlemek için verilen iznin süresi.
+	pwChangeTTL = 30 * time.Minute
 	// Sadece bu alan adındaki e-postalar kayıt olabilir.
 	AllowedDomain = "agu.edu.tr"
 )
@@ -145,6 +149,46 @@ func NewCode() (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%06d", n.Int64()), nil
+}
+
+// NewTempPassword karışması kolay harfler (0/O, 1/l/I) olmadan 10 karakterlik geçici şifre üretir (~58 bit).
+func NewTempPassword() (string, error) {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+	b := make([]byte, 10)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		b[i] = alphabet[n.Int64()]
+	}
+	return string(b), nil
+}
+
+// IssueChange geçici şifreyle giren kullanıcıya, eski şifresini sormadan yeni şifre belirleme izni verir.
+// İzin kullanıcıya ve token sürümüne bağlıdır: şifre değişince kendiliğinden geçersizleşir.
+func (t Tokens) IssueChange(u User) string {
+	p, _ := json.Marshal(claims{UID: u.ID, Ver: u.TokenVersion, Exp: time.Now().Add(pwChangeTTL).Unix()})
+	body := b64.EncodeToString(p)
+	return body + "." + b64.EncodeToString(t.mac("pwchange", body))
+}
+
+// CheckChange izin geçerliyse true döner.
+func (t Tokens) CheckChange(tok string, u User) bool {
+	body, sig, ok := strings.Cut(tok, ".")
+	if !ok {
+		return false
+	}
+	got, err := b64.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, t.mac("pwchange", body)) {
+		return false
+	}
+	raw, err := b64.DecodeString(body)
+	var c claims
+	if err != nil || json.Unmarshal(raw, &c) != nil {
+		return false
+	}
+	return c.UID == u.ID && c.Ver == u.TokenVersion && time.Now().Unix() <= c.Exp
 }
 
 // HashCode kodu düz metin saklamamak için kullanıcı ve amaca bağlı olarak özetler.

@@ -162,7 +162,7 @@ func (s *MemStore) SetVerified(_ context.Context, id int) error {
 	return s.saveLocked()
 }
 
-func (s *MemStore) SetPassword(_ context.Context, id int, hash string) (User, error) {
+func (s *MemStore) SetPassword(_ context.Context, id int, hash string, verify bool) (User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.userIdx(id)
@@ -171,7 +171,9 @@ func (s *MemStore) SetPassword(_ context.Context, id int, hash string) (User, er
 	}
 	s.d.Users[i].PassHash = hash
 	s.d.Users[i].TokenVersion++
-	s.d.Users[i].Verified = true // kodu e-postadan aldığı için adres de doğrulanmış olur
+	if verify {
+		s.d.Users[i].Verified = true
+	}
 	return s.d.Users[i], s.saveLocked()
 }
 
