@@ -7,7 +7,24 @@
     try { fetch(api + "/api/health", { mode: "no-cors", cache: "no-store", keepalive: true }).catch(function () {}); } catch (e) {}
   }
 
-  // Değişince formu gönderen seçim kutuları
+  // Çerez bilgilendirme çubuğu: yalnızca zorunlu çerez var, onay değil bilgilendirme.
+  // Kapatıldığı tarayıcının yerel depolamasında hatırlanır (sunucuya gitmez).
+  var bar = document.querySelector("[data-cookie-bar]");
+  if (bar) {
+    var KEY = "unitech-cerez-bilgi";
+    var seen = false;
+    try { seen = window.localStorage.getItem(KEY) === "1"; } catch (e) {}
+    if (!seen) {
+      bar.hidden = false;
+      document.body.classList.add("has-cookie-bar");
+      bar.querySelector("[data-cookie-ok]").addEventListener("click", function () {
+        try { window.localStorage.setItem(KEY, "1"); } catch (e) {}
+        bar.hidden = true;
+        document.body.classList.remove("has-cookie-bar");
+      });
+    }
+  }
+
   document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
     el.addEventListener("change", function () { el.form && el.form.submit(); });
   });

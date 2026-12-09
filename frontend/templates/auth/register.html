@@ -2,7 +2,7 @@
 {% load portal_icons portal_tags %}
 {% block title %}{% t "Kayıt ol" %}{% endblock %}
 {% block body %}
-<main class="auth">
+<main id="icerik" tabindex="-1" class="auth">
   {% include "auth/_brand.html" %}
   <section class="auth-form">
     <div class="auth-card">
@@ -27,7 +27,12 @@
             <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required>
           </label>
         </div>
-        {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
+        <label class="consent" for="kvkk">
+          <input id="kvkk" name="kvkk" type="checkbox" value="1" required {% if kvkk %}checked{% endif %} aria-describedby="kvkk-help">
+          <span>{% t "Kişisel verilerimin işlenmesine ilişkin" %} <a href="https://www.agu.edu.tr/kvkk-politikasi-ve-aydinlatma-metni" rel="noopener" target="_blank">{% t "AGÜ KVKK Aydınlatma Metni" %}<span class="sr-only"> ({% t "yeni sekmede açılır" %})</span></a>{% t "'ni okudum." %}</span>
+        </label>
+        <p id="kvkk-help" class="hint">{% t "Ad soyad, e-posta ve bildirdiğin arızalar yalnızca arızaların çözülmesi ve takibi için kullanılır." %}</p>
+        {% if error %}<p class="err" role="alert">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
         <button class="btn primary" type="submit">{% t "Kayıt ol" %}</button>
       </form>
       <p class="center">{% t "Zaten hesabın var mı?" %} <a href="{% url 'login' %}">{% t "Giriş yap" %}</a></p>

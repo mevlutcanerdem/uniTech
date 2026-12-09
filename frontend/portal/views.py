@@ -1,6 +1,7 @@
 from functools import wraps
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
@@ -129,8 +130,13 @@ def _public_stats(request):
 def set_language(request, code):
     resp = redirect(_safe_next(request, request.META.get("HTTP_REFERER") or reverse("index")))
     if code in LANGS:
-        resp.set_cookie(COOKIE, code, max_age=365 * 24 * 3600, samesite="Lax")
+        resp.set_cookie(COOKIE, code, max_age=365 * 24 * 3600, samesite="Lax", secure=not settings.DEBUG)
     return resp
+
+
+def cookies(request):
+    """Bu sitenin kullandığı çerezler ve tutulan veriler (herkese açık bilgi sayfası)."""
+    return render(request, "portal/cookies.html")
 
 
 # ---- giriş / kayıt ----
@@ -178,8 +184,11 @@ def staff_login_view(request):
 def register_view(request):
     ctx = {"name": "", "email": ""}
     if request.method == "POST":
-        ctx.update(name=request.POST.get("name", ""), email=request.POST.get("email", ""))
-        if request.POST.get("password") != request.POST.get("password2"):
+        ctx.update(name=request.POST.get("name", ""), email=request.POST.get("email", ""),
+                   kvkk=request.POST.get("kvkk") == "1")
+        if not ctx["kvkk"]:
+            ctx["error"] = _(request, "Devam etmek için KVKK Aydınlatma Metni'ni okuduğunu onaylamalısın.")
+        elif request.POST.get("password") != request.POST.get("password2"):
             ctx["error"] = _(request, "Şifreler aynı değil.")
         else:
             try:

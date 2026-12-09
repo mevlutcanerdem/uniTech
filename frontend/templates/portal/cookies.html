@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load portal_tags %}
+{% block title %}{% t "Çerezler ve veriler" %}{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% t "Bu sitede çerezler ve veriler" %}</h1>
+    <p>{% t "uniTech'in hangi çerezleri kullandığını ve hangi bilgileri sakladığını burada bulabilirsin." %}</p>
+  </div>
+</div>
+
+<section class="card prose" aria-labelledby="c-cookies">
+  <h2 id="c-cookies">{% t "Kullanılan çerezler" %}</h2>
+  <p>{% t "Bu site yalnızca çalışması için zorunlu olan çerezleri kullanır. Reklam, pazarlama veya üçüncü taraf izleme çerezi kullanılmaz; bu yüzden ayrıca onay istenmez." %}</p>
+  <div class="table-wrap plain" tabindex="0" role="region" aria-labelledby="c-cookies">
+    <table>
+      <thead><tr><th scope="col">{% t "Çerez" %}</th><th scope="col">{% t "Amaç" %}</th><th scope="col">{% t "Süre" %}</th></tr></thead>
+      <tbody>
+        <tr><td><code>__Host-oturum</code></td><td>{% t "Giriş yaptığını hatırlar. İmzalıdır, tarayıcıdaki betikler okuyamaz." %}</td><td>{% t "7 gün veya çıkış yapana kadar" %}</td></tr>
+        <tr><td><code>__Host-csrf</code></td><td>{% t "Formların başka sitelerden gönderilmesini engeller." %}</td><td>{% t "1 yıl" %}</td></tr>
+        <tr><td><code>lang</code></td><td>{% t "Seçtiğin dili (TR/EN) hatırlar." %}</td><td>{% t "1 yıl" %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">{% t "Çerez bilgilendirme çubuğunu kapattığını hatırlamak için tarayıcının yerel depolamasına küçük bir işaret yazılır; sunucuya gönderilmez." %}</p>
+</section>
+
+<section class="card prose" aria-labelledby="c-data">
+  <h2 id="c-data">{% t "Saklanan bilgiler" %}</h2>
+  <ul>
+    <li>{% t "Hesap: ad soyad, okul e-postası ve şifrenin geri çevrilemez özeti (şifrenin kendisi saklanmaz)." %}</li>
+    <li>{% t "Bildirimler: arıza türü, yer, açıklama, eklenen fotoğraflar ve işin geçmişi (kim, ne zaman, hangi durumu verdi)." %}</li>
+    <li>{% t "Güvenlik: kötüye kullanımı önlemek için giriş denemeleri ve IP adresi kısa süreli olarak kayda alınır." %}</li>
+  </ul>
+  <p>{% t "Bu bilgiler yalnızca kampüsteki arızaların çözülmesi, takibi ve hizmetin iyileştirilmesi için kullanılır; üçüncü kişilerle paylaşılmaz. Diğer öğrenciler senin adını göremez." %}</p>
+  <p>{% t "Kişisel verilerin işlenmesine ilişkin ayrıntılar ve hakların için:" %}
+    <a href="https://www.agu.edu.tr/kvkk-politikasi-ve-aydinlatma-metni" rel="noopener" target="_blank">{% t "AGÜ KVKK Politikası ve Aydınlatma Metni" %}<span class="sr-only"> ({% t "yeni sekmede açılır" %})</span></a></p>
+</section>
+{% endblock %}

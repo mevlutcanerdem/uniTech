@@ -103,7 +103,7 @@
     <div><span class="hint">{% t "İşi yapan personel" %}</span><br><strong>{{ me.name }}</strong></div>
   </div>
 
-  {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
+  {% if error %}<p class="err" role="alert">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
   <button class="btn primary" type="submit">{% icon "check" 18 %}{% if editing %}{% t "Tutanağı güncelle" %}{% else %}{% t "Tutanağı kaydet ve işi kapat" %}{% endif %}</button>
 </form>
 {% endblock %}

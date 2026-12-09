@@ -2,7 +2,7 @@
 {% load static portal_icons portal_tags %}
 {% block title %}{% t "Teknik Ekip Girişi" %}{% endblock %}
 {% block body %}
-<main class="auth">
+<main id="icerik" tabindex="-1" class="auth">
   <section class="auth-brand staff">
     <div class="brand-lockup">
       <img src="{% static 'img/agu-logo-beyaz.png' %}" alt="Abdullah Gül Üniversitesi" width="74" height="109">
@@ -33,7 +33,7 @@
         <label for="password"><span class="label-row">{% t "Şifre" %}<a href="{% url 'forgot' %}" class="small-link">{% t "Şifremi unuttum" %}</a></span>
           <span class="field-icon">{% icon "shield" 18 %}<input id="password" name="password" type="password" autocomplete="current-password" required></span>
         </label>
-        {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
+        {% if error %}<p class="err" role="alert">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
         <button class="btn primary dark" type="submit">{% t "Giriş yap" %}</button>
       </form>
       <p class="center switch">{% t "Öğrenci misin?" %} <a href="{% url 'login' %}">{% t "Öğrenci girişi" %}</a></p>

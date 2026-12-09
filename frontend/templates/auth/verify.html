@@ -2,7 +2,7 @@
 {% load portal_icons portal_tags %}
 {% block title %}{% t "E-postanı doğrula" %}{% endblock %}
 {% block body %}
-<main class="auth">
+<main id="icerik" tabindex="-1" class="auth">
   {% include "auth/_brand.html" %}
   <section class="auth-form">
     <div class="auth-card">
@@ -18,7 +18,7 @@
         <label for="code">{% t "Doğrulama kodu" %}
           <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required autofocus data-code>
         </label>
-        {% if error %}<p class="err">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
+        {% if error %}<p class="err" role="alert">{% icon "alert" 18 %}{{ error }}</p>{% endif %}
         <button class="btn primary" type="submit">{% t "Doğrula" %}</button>
       </form>
       <form method="post" class="resend">
